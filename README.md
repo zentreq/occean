@@ -12,7 +12,7 @@ OCCEAN explores the creative potential of affordable electronic music hardware t
 
 ## Status
 
-Early development. There are no installable OCCEAN firmware releases or validated device compatibility claims yet. This repository publishes reviewed original work and properly licensed dependencies only.
+Early development. There are no installable OCCEAN firmware releases or validated device compatibility claims yet. This repository publishes reviewed original work and properly licensed dependencies only. Future installable firmware will be available as individual native-format assets on [GitHub Releases](https://github.com/zentreq/occean/releases), not only as ZIP bundles. See the [firmware release policy](docs/firmware-releases.md).
 
 ## Direction
 
