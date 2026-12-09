@@ -21,13 +21,18 @@ def gh(*args, binary=False):
     return subprocess.check_output(['gh', *args], text=not binary)
 
 
-def find_release(tag):
+def find_release(tag, entry=None):
     # An unpublished draft may have a tag_name without an existing Git tag;
     # GET /releases/tags/{tag} then returns 404. The authenticated list includes it.
     page = 1
     while True:
         releases = json.loads(gh('api', f'repos/{REPO}/releases?per_page=100&page={page}'))
         matches = [r for r in releases if r['tag_name'] == tag]
+        if not matches and entry:
+            matches = [r for r in releases if r['draft'] and r['tag_name'].startswith('untagged-')
+                       and r['name'] == entry['title']
+                       and any(a['name'] == entry['filename'] and a.get('digest') == 'sha256:' + entry['sha256']
+                               for a in r['assets'])]
         if len(matches) > 1:
             raise ValueError(f'ambiguous drafts: {tag}')
         if matches:
@@ -42,7 +47,8 @@ def refresh_draft_metadata(release, folder, names, entry, commit):
         return release
     notes = (ROOT / 'dist/notes' / f"{entry['version']}.md").read_text()
     gh('api', '--method', 'PATCH', f"repos/{REPO}/releases/{release['id']}",
-       '-f', f'target_commitish={commit}', '-f', f"name={entry['title']}", '-f', f'body={notes}')
+       '-f', 'tag_name=v' + entry['version'], '-f', f'target_commitish={commit}',
+       '-F', 'draft=true', '-F', 'prerelease=true', '-f', f"name={entry['title']}", '-f', f'body={notes}')
     for asset in release['assets']:
         if asset['name'] not in names:
             raise ValueError('unexpected pre-existing draft asset')
@@ -62,7 +68,7 @@ def refresh_draft_metadata(release, folder, names, entry, commit):
             uploaded = json.load(response)
         if uploaded['name'] != asset['name']:
             raise ValueError('metadata replacement name mismatch')
-    return find_release(release['tag_name'])
+    return json.loads(gh('api', f"repos/{REPO}/releases/{release['id']}"))
 
 
 def main():
@@ -83,12 +89,12 @@ def main():
     verified = []
     for entry, folder, names in plans:
         tag = 'v' + entry['version']
-        release = find_release(tag)
+        release = find_release(tag, entry)
         if release is None:
             subprocess.run(['gh', 'release', 'create', tag, '--repo', REPO, '--draft', '--prerelease', '--target', commit,
                             '--title', entry['title'], '--notes-file', str(ROOT / 'dist/notes' / f"{entry['version']}.md"),
                             *[str(folder / n) for n in names]], check=True)
-            release = find_release(tag)
+            release = find_release(tag, entry)
         if release is None:
             raise ValueError(f'draft not found after upload: {tag}')
         release = refresh_draft_metadata(release, folder, names, entry, commit)
@@ -111,7 +117,7 @@ def main():
     for tag, release_id, draft in verified:
         if draft:
             gh('api', '--method', 'PATCH', f'repos/{REPO}/releases/{release_id}',
-               '-F', 'draft=false', '-F', 'prerelease=true', '-f', 'make_latest=false')
+               '-f', f'tag_name={tag}', '-F', 'draft=false', '-F', 'prerelease=true', '-f', 'make_latest=false')
         print(f'Published https://github.com/{REPO}/releases/tag/{tag}', flush=True)
 
 
