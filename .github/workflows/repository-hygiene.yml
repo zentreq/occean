@@ -19,3 +19,6 @@ jobs:
           persist-credentials: false
       - name: Check tracked paths and required policies
         run: python3 tools/check_public_tree.py
+
+      - name: Test release asset checks
+        run: python3 tools/packaging/test_release_assets.py
