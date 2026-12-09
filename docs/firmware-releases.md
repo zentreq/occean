@@ -17,3 +17,18 @@ Each release includes SHA256SUMS.txt and compatibility.json with per-asset filen
 - Release only reviewed assets from this clean public repository. Never publish proprietary vendor dumps, private device identifiers, private research artifacts or unreviewed archive history.
 
 There are no installable OCCEAN releases at the time of writing. Examples are not download links or claims of device compatibility.
+
+
+## Preparing a draft release
+
+Use the [release helper](../tools/packaging/release_assets.py) on a local directory containing only explicitly reviewed, native firmware assets and their notices. The helper does not build, parse, license-audit or hardware-test firmware. The manifest is a record of completed manual gates, not a way to bypass them.
+
+The compatibility JSON has a top-level version string and an assets array. Each entry supplies filename, personality, device_slug, optional board_revision_slug, device, board_revisions (list), package_format, tested_updater, source_commit (full public SHA), build_provenance, validation_status (hardware-validated or reviewed-experimental), installation_notes, recovery_notes, unsupported_variants, review_evidence, license_notices (list of named LICENSE/NOTICE text files), sha256, byte_length, public_review_approved, native_package_verified, recovery_reviewed. Set the three approval flags true only after actual review. Experimental assets require a prerelease version. SHA256SUMS.txt covers firmware assets, referenced notices and compatibility.json, sorted by filename in standard sha256sum format. Raw flash dumps and unvalidated application binaries are not release assets.
+
+```sh
+python3 tools/packaging/release_assets.py /path/to/reviewed-assets 0.1.0
+# After review, authenticated GitHub CLI can upload an unpublished draft:
+python3 tools/packaging/release_assets.py /path/to/reviewed-assets 0.1.0 --create-draft --target PUBLIC_RELEASE_COMMIT_SHA
+```
+
+The draft command checks that source and target commits are accessible in the public OCCEAN repository. It uploads the explicitly listed individual assets, not a ZIP or arbitrary folder contents. Inspect the uploaded asset bytes and evidence, then publish the draft manually on GitHub. No credentials are embedded in the helper. Run tests with `python3 tools/packaging/test_release_assets.py`; test fixtures are synthetic, not firmware.
