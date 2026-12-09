@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible problem with published OCCEAN material.
+title: "[Bug]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include expected behavior and reproduction steps. Do not include private data or firmware dumps.
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: OCCEAN version or commit
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware model and revision (if relevant)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or observations
+      description: Remove secrets and personal information.

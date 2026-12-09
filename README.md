@@ -38,3 +38,17 @@ These are proposed projects, not released features. The initial focus is a porta
 
 OCCEAN is independent and is not affiliated with any hardware manufacturer. Experimental firmware can render devices unusable. Do not install unvalidated firmware.
 
+
+## Repository layout
+
+- [firmware/](firmware/) — proposed firmware personalities
+- [dsp/](dsp/) — reusable algorithms
+- [boards/](boards/) and [sdk/](sdk/) — hardware abstraction
+- [tools/](tools/), [editor/](editor/) and [simulator/](simulator/) — development and user tools
+- [hardware/](hardware/), [tests/](tests/) and [docs/](docs/) — design, verification and documentation
+
+## Community
+
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Licensing](LICENSE.md)
+
+Original software defaults to MIT; original documentation uses CC BY 4.0. See the licensing policy for hardware, artwork and MPL-covered software. Third-party rights remain in effect.

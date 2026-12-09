@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an instrument, DSP feature or workflow improvement.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Musical or technical goal
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach and constraints
+  - type: textarea
+    id: validation
+    attributes:
+      label: How could we test it?
