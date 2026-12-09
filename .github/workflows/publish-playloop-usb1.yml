@@ -1,0 +1,91 @@
+name: Publish reviewed PlayLoop FM-1 USB1 prerelease
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-playloop-usb1.yml
+      - tools/packaging/playloop_usb1_release.py
+      - releases/playloop-fm1/1.2.1-usb1/**
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-playloop-fm1-1.2.1-usb1
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out clean OCCEAN release recipe
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Check out pinned public PlayLoop source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: PerplexOn/playloop-fm
+          ref: 2d6189b8939024ac44c8d4edf33a0fa32963da41
+          path: upstream-playloop
+          persist-credentials: false
+      - name: Apply only the reviewed reset and recovery patch
+        working-directory: upstream-playloop
+        run: |
+          git apply --check ../releases/playloop-fm1/1.2.1-usb1/usb-recovery.patch
+          git apply ../releases/playloop-fm1/1.2.1-usb1/usb-recovery.patch
+          git diff --check
+      - name: USB host, audio, device and loader sanitizer regressions
+        working-directory: upstream-playloop
+        run: sh firmware/bsp/tests/run_usb_host_tests.sh
+      - name: Grid, pad, drum and sync simulator checks
+        working-directory: upstream-playloop
+        env:
+          CC: cc
+        run: |
+          sh host/build.sh
+          cd host
+          for test in t_grid t_pads t_drum t_sync; do
+            mkdir -p "$RUNNER_TEMP/$test"
+            ./sim "$test.txt" "$RUNNER_TEMP/$test" > "$RUNNER_TEMP/$test.log"
+          done
+      - name: Fetch and verify every build input
+        run: python3 tools/packaging/playloop_usb1_release.py inputs "$RUNNER_TEMP/playloop-inputs"
+      - name: Reproduce the reviewed native FM-1 package
+        working-directory: upstream-playloop
+        run: |
+          export JIELI_TOOLCHAIN="$RUNNER_TEMP/playloop-inputs/jieli-linux-toolchains-20260730.1"
+          export AC79_SDK="$RUNNER_TEMP/playloop-inputs/ac79-sdk"
+          ./build.sh --release 1.2.1-usb1
+      - name: Independently inspect and stage public assets
+        run: |
+          python3 tools/packaging/playloop_usb1_release.py stage \
+            --source upstream-playloop \
+            --firmware upstream-playloop/build/playloop-1.2.1-usb1.fwsc \
+            --output "$RUNNER_TEMP/release-assets" \
+            --commit "$GITHUB_SHA" \
+            --run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Create reviewed experimental draft with native downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/packaging/release_assets.py "$RUNNER_TEMP/release-assets" \
+            1.2.1-usb1 --create-draft --target "$GITHUB_SHA"
+          gh release upload v1.2.1-usb1 \
+            "$RUNNER_TEMP/release-assets/SOURCE-playloop-fm1-1.2.1-usb1.tar.gz" \
+            --repo "$GITHUB_REPOSITORY"
+      - name: Download and independently verify the exact uploaded assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.1-usb1 --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP/downloaded-assets"
+          python3 tools/packaging/playloop_usb1_release.py verify "$RUNNER_TEMP/downloaded-assets"
+      - name: Publish as prerelease without changing the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit v1.2.1-usb1 --repo "$GITHUB_REPOSITORY" \
+            --draft=false --prerelease --latest=false \
+            --title "OCCEAN PlayLoop FM-1 1.2.1-usb1 (experimental)" \
+            --notes-file releases/playloop-fm1/1.2.1-usb1/README.md
