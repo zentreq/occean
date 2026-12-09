@@ -16,7 +16,7 @@ Each release includes SHA256SUMS.txt and compatibility.json with per-asset filen
 - Keep unvalidated ELF/BIN outputs in development CI, not as ordinary installable firmware downloads. Any experimental release needs explicit review and a clear pre-release designation.
 - Release only reviewed assets from this clean public repository. Never publish proprietary vendor dumps, private device identifiers, private research artifacts or unreviewed archive history.
 
-There are no installable OCCEAN releases at the time of writing. Examples are not download links or claims of device compatibility.
+Reviewed FM-1 archive pre-releases are listed on [GitHub Releases](https://github.com/zentreq/occean/releases); see the [collection index](../releases/fm1-import/README.md) for the exact versions and exclusions. These third-party experimental packages do not release the planned OCCEAN personalities or establish compatibility with untested hardware. The illustrative GRAIN filename above remains an example, not a released file.
 
 
 ## Preparing a draft release

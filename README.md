@@ -12,7 +12,7 @@ OCCEAN explores the creative potential of affordable electronic music hardware t
 
 ## Status
 
-Early development. There are no installable OCCEAN firmware releases or validated device compatibility claims yet. This repository publishes reviewed original work and properly licensed dependencies only. Future installable firmware will be available as individual native-format assets on [GitHub Releases](https://github.com/zentreq/occean/releases), not only as ZIP bundles. See the [firmware release policy](docs/firmware-releases.md).
+Early development. Reviewed experimental PlayLoop BT packages for the original M-VAVE FM-1 are available as individual native-format assets on [GitHub Releases](https://github.com/zentreq/occean/releases), with checksums, compatibility metadata and license notices. These are an archive of third-party firmware and selected contributions; the proposed OCCEAN personalities below remain unreleased. Hardware results and limitations are stated per asset, including unverified PCB revisions. See the [FM-1 collection](releases/fm1-import/README.md) and [firmware release policy](docs/firmware-releases.md).
 
 ## Direction
 

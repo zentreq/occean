@@ -11,4 +11,4 @@ Before publication:
 - [ ] Validate audio stability, headroom, noise, stereo integrity, parameter transitions and worst-case callback timing.
 - [ ] Check release assets, versioning and hashes; avoid shipping third-party binaries without redistribution rights.
 
-No firmware download is currently endorsed. Automated checks are supplemental and do not replace manual review or on-device testing.
+Experimental FM-1 archive packages carry per-asset validation and limitations; they are not a general hardware endorsement. Automated checks are supplemental and do not replace source/license review or on-device testing. See the [collection index](../releases/fm1-import/README.md).
