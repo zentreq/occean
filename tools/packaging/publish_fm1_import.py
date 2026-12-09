@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import urllib.parse
+import urllib.request
 
 from fm1_native import verify
 from release_assets import validate
@@ -17,6 +19,50 @@ REPO = 'zentreq/occean'
 
 def gh(*args, binary=False):
     return subprocess.check_output(['gh', *args], text=not binary)
+
+
+def find_release(tag):
+    # An unpublished draft may have a tag_name without an existing Git tag;
+    # GET /releases/tags/{tag} then returns 404. The authenticated list includes it.
+    page = 1
+    while True:
+        releases = json.loads(gh('api', f'repos/{REPO}/releases?per_page=100&page={page}'))
+        matches = [r for r in releases if r['tag_name'] == tag]
+        if len(matches) > 1:
+            raise ValueError(f'ambiguous drafts: {tag}')
+        if matches:
+            return matches[0]
+        if len(releases) < 100:
+            return None
+        page += 1
+
+
+def refresh_draft_metadata(release, folder, names, entry, commit):
+    if not release['draft']:
+        return release
+    notes = (ROOT / 'dist/notes' / f"{entry['version']}.md").read_text()
+    gh('api', '--method', 'PATCH', f"repos/{REPO}/releases/{release['id']}",
+       '-f', f'target_commitish={commit}', '-f', f"name={entry['title']}", '-f', f'body={notes}')
+    for asset in release['assets']:
+        if asset['name'] not in names:
+            raise ValueError('unexpected pre-existing draft asset')
+        expected = (folder / asset['name']).read_bytes()
+        if asset.get('digest') == 'sha256:' + hashlib.sha256(expected).hexdigest():
+            continue
+        # A retry may have a newer public source commit in its generated metadata.
+        # Never silently replace different firmware or third-party notices.
+        if asset['name'] not in ('compatibility.json', 'SHA256SUMS.txt'):
+            raise ValueError(f"different pre-existing draft asset: {asset['name']}")
+        gh('api', '--method', 'DELETE', f"repos/{REPO}/releases/assets/{asset['id']}")
+        url = release['upload_url'].split('{')[0] + '?name=' + urllib.parse.quote(asset['name'])
+        request = urllib.request.Request(url, data=expected, method='POST', headers={
+            'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+            'Accept': 'application/vnd.github+json', 'Content-Type': 'application/octet-stream'})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            uploaded = json.load(response)
+        if uploaded['name'] != asset['name']:
+            raise ValueError('metadata replacement name mismatch')
+    return find_release(release['tag_name'])
 
 
 def main():
@@ -37,12 +83,15 @@ def main():
     verified = []
     for entry, folder, names in plans:
         tag = 'v' + entry['version']
-        existing = subprocess.run(['gh', 'release', 'view', tag, '--repo', REPO, '--json', 'id,isDraft,isPrerelease'], capture_output=True, text=True)
-        if existing.returncode:
+        release = find_release(tag)
+        if release is None:
             subprocess.run(['gh', 'release', 'create', tag, '--repo', REPO, '--draft', '--prerelease', '--target', commit,
                             '--title', entry['title'], '--notes-file', str(ROOT / 'dist/notes' / f"{entry['version']}.md"),
                             *[str(folder / n) for n in names]], check=True)
-        release = json.loads(gh('api', f'repos/{REPO}/releases/tags/{tag}'))
+            release = find_release(tag)
+        if release is None:
+            raise ValueError(f'draft not found after upload: {tag}')
+        release = refresh_draft_metadata(release, folder, names, entry, commit)
         if not release['prerelease']:
             raise ValueError(f'existing release is not experimental: {tag}')
         if {a['name'] for a in release['assets']} != set(names):
@@ -57,11 +106,12 @@ def main():
                 (Path(tmp) / asset['name']).write_bytes(data)
             validate(Path(tmp), entry['version'])
             verify(Path(tmp) / entry['filename'], entry['package_identity'], entry['loader_sha256'])
-        verified.append((tag, release['draft']))
+        verified.append((tag, release['id'], release['draft']))
         print(f'Independently verified every uploaded asset: {tag}', flush=True)
-    for tag, draft in verified:
+    for tag, release_id, draft in verified:
         if draft:
-            subprocess.run(['gh', 'release', 'edit', tag, '--repo', REPO, '--draft=false', '--prerelease', '--latest=false'], check=True)
+            gh('api', '--method', 'PATCH', f'repos/{REPO}/releases/{release_id}',
+               '-F', 'draft=false', '-F', 'prerelease=true', '-f', 'make_latest=false')
         print(f'Published https://github.com/{REPO}/releases/tag/{tag}', flush=True)
 
 
