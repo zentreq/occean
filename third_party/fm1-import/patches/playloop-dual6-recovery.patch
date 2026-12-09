@@ -1,0 +1,710 @@
+diff --git a/app/pl_app.h b/app/pl_app.h
+index 9251bb2..4a32445 100644
+--- a/app/pl_app.h
++++ b/app/pl_app.h
+@@ -194,6 +194,8 @@ void seq_apply_fx(void);                 /* live / recorded fx to the engine, ev
+ float seq_step_samples(void);
+ /* an outside MIDI clock (Sync FOLLOW, BT FOLLOW; the platform's main loop hands in F8 FA FB FC with their time) */
+ void seq_clock_in(uint8_t st, uint32_t at);
++void seq_ble_clock_reset(void);
++int seq_ble_clock_debug(uint32_t *learned, uint32_t *period_us);
+ int seq_following(void);
+ float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
+ void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
+diff --git a/app/pl_draw.c b/app/pl_draw.c
+index 410e428..5f41872 100644
+--- a/app/pl_draw.c
++++ b/app/pl_draw.c
+@@ -474,7 +474,7 @@ static void knob_slots(kslot_t *k, char *cap, int capn, const char **hint)
+             float b = seq_ext_bpm();
+             slot_label(&k[3], "Sync"); pl_strncpy(k[3].value, SY[SET.sync % 6], 20); k[3].frac = (float)SET.sync / (float)top;
+             if (SET.sync >= 4) {
+-                static const char *const BS[6] = {"off", "starting", "looking", "connecting", "", "failed"};
++                static const char *const BS[6] = {"off", "starting", "advertising", "connecting", "", "failed"};
+                 int bs = plat_bt_state();
+                 if (bs == 4 && SET.sync == 5 && b > 0.0f) g_fmt(cap, capn, "%s, %d bpm", plat_bt_peer(), (int)(b + 0.5f));
+                 else if (bs == 4) g_fmt(cap, capn, "Linked: %s", plat_bt_peer());
+diff --git a/app/pl_grid.c b/app/pl_grid.c
+index 9b80494..2de66dc 100644
+--- a/app/pl_grid.c
++++ b/app/pl_grid.c
+@@ -457,7 +457,7 @@ static void sp_pump(int st)
+     for (i=0;i<4;++i) if (pg_drum[i]) --pg_drum[i];
+ }
+ 
+-void grid_pad_link_reset(void) { sp_pump(0); }
++void grid_pad_link_reset(void) { sp_pump(0); sp_note=255;sp_at=255; }
+ 
+ void grid_mono_key(int x, int y, int down)           /* a monome key: the Launchpad's pad or button it stands for */
+ {
+diff --git a/app/pl_seq.c b/app/pl_seq.c
+index e3cb450..2c5ce8c 100644
+--- a/app/pl_seq.c
++++ b/app/pl_seq.c
+@@ -157,6 +157,24 @@ float seq_step_samples(void)
+     return eng_sr() * 60.0f / (float)S.bpm / 4.0f;
+ }
+ 
++/* Start a fresh acquisition after a BLE link change. USB MIDI IN
++ * continues to use its original estimator and is not reset here. */
++/* Read-only diagnostic: no estimator or transport mutation. */
++int seq_ble_clock_debug(uint32_t *learned, uint32_t *period_us)
++{
++    *learned = X.k;
++    *period_us = X.t > 0.0f ? pl_f2u(X.t * 1000000.0f / eng_sr()) : 0u;
++    return X.live != 0;
++}
++
++void seq_ble_clock_reset(void)
++{
++    if (SET.sync!=5) return;
++    X.live=0;X.k=0;X.t=0.0f;X.p=0.0f;
++    X.n=Q.tick_count*6u;
++    X.base=X.last=eng_now();
++}
++
+ void seq_clock_in(uint8_t st, uint32_t at)
+ {
+     if (!seq_following()) { X.live = 0; X.k = 0; return; }
+@@ -165,6 +183,10 @@ void seq_clock_in(uint8_t st, uint32_t at)
+         float rel = (float)(int32_t)(at - X.base);
+         X.n++;
+         if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * 3.0f)) {
++            /* A run of equal BLE timestamps can exhaust learning with a zero
++             * period. Restart learning on the first valid positive interval.
++             * Leave established positive periods and wired MIDI unchanged. */
++            if (SET.sync == 5 && X.t <= 0.0f && d > 0) X.k = 0;
+             if (X.k < 24u) {             /* the first 24: their mean, the place as it came */
+                 X.k++;
+                 X.t += ((float)d - X.t) / (float)X.k;
+diff --git a/contrib/pocket-grid/test_discovery.c b/contrib/pocket-grid/test_discovery.c
+index 865fc93..71705af 100644
+--- a/contrib/pocket-grid/test_discovery.c
++++ b/contrib/pocket-grid/test_discovery.c
+@@ -23,11 +23,21 @@ static void irq_restore(uint32_t f){(void)f;}
+ static void grid_pad_link_reset(void){++resets;}
+ static void grid_event(uint8_t st,uint8_t a,uint8_t b){assert(st==0x99&&a==48&&b==100);++events;}
+ static uint32_t eng_now(void){return 0;}
++static int clock_resets;
++static void seq_ble_clock_reset(void){if(SET.sync==5)++clock_resets;}
++static float eng_sr(void){return 44100.0f;}
+ static void seq_clock_in(uint8_t st,uint32_t now){(void)st;(void)now;++clock_events;}
+ static int bt_is_fm1(const char *n){return !strncmp(n,"FOMAJAM",7);}
+ static void g_fmt(char *out,int n,const char *fmt,...){va_list v;va_start(v,fmt);vsnprintf(out,(size_t)n,fmt,v);va_end(v);}
+ static int plat_bt_state(void){return slot.st==BLE_UI_LS_UP?4:slot.st!=BLE_UI_LS_IDLE?3:2;}
+-void ble_ui_role(int device){assert(device==0);}
++static int device_role;
++static ble_status_t device_status=BLE_STATUS_ADVERTISING;
++static int sent;
++static uint32_t epoch;
++uint32_t ble_midi_link_epoch(void){return epoch;}
++void ble_ui_role(int device){device_role=device;}
++uint32_t ble_ui_role_now(void){return (uint32_t)device_role;}
++ble_status_t ble_get_status(void){return device_status;}
+ void ble_user_start(void){}
+ void ble_service(void){}
+ void ble_ui_slot_target(uint32_t i,const uint8_t a[6],uint32_t t){
+@@ -50,8 +60,11 @@ int ble_ui_dev(uint32_t i,ble_ui_dev_t *out){
+ }
+ int ble_ui_slot(uint32_t i,ble_ui_slot_t *out){assert(i==0);*out=slot;return 1;}
+ uint32_t ble_midi_rx_drops(void){return 0;}
++uint32_t ble_pad_rx_count(uint32_t *raw){*raw=0;return 0;}
+ int ble_midi_take(uint32_t *p){if(!have_incoming)return 0;*p=incoming;have_incoming=0;return 1;}
+-void ble_midi_out_pkt(uint32_t p){(void)p;assert(!"no MIDI output to pad");}
++static uint32_t mock_ts=0xffffffffu;
++int ble_midi_take_timed(uint32_t *p,uint32_t *ts){*ts=mock_ts;return ble_midi_take(p);}
++void ble_midi_out_pkt(uint32_t p){assert(device_role==1 && p==0xf80fu);++sent;}
+ #include "wireless_service.c"
+ static const uint8_t uuid[]={0x00,0xC7,0xC4,0x4E,0xE3,0x6C,0x51,0xA7,0x33,0x4B,0xE8,0xED,0x5A,0x0E,0xB8,0x03};
+ static const uint8_t star[]={15,9,'S','T','A','R','R','Y','P','A','D',' ','M','I','N','I'};
+@@ -77,6 +90,7 @@ int main(void){
+     assert(!strcmp(bt_pad_detail(),"MIDI discovery"));
+     slot.st=BLE_UI_LS_UP;packet();bt_service();assert(events==1&&bt_pad_up);
+     assert(!strcmp(bt_pad_detail(),"STARRYPAD MINI"));
++    assert(!strcmp(bt_pad_why(),"press pad rx0 raw0"));
+     slot.st=BLE_UI_LS_IDLE;int old=resets;bt_service();assert(!bt_pad_up&&resets>old);
+     assert(!clock_events);
+     /* Fresh, multiple recognized advertisements must not auto-select. */
+@@ -101,6 +115,28 @@ int main(void){
+     bt_want=1;bt_service();assert(wg_block==2&&!bt_started);
+     assert(!strcmp(bt_pad_detail(),"last BT crash"));
+     assert(!strcmp(bt_pad_why(),"fatal 1 h12000 a1"));
+-    puts("PASS: discovery, GATT gate, multiple pads, disconnect, failed-GATT retry stop, retained fault");
++    /* The actual service switches to the peripheral for clock modes. */
++    bt_want=0;bt_service();mock_fatal=0;wg_fault_checked=0;
++    SET.usb_only=0;SET.sync=5;bt_want=1;
++    bt_service();assert(device_role==1 && !scanning && !bt_pad_up);
++    device_status=BLE_STATUS_CONNECTED;
++    incoming=0xf80fu;have_incoming=1;bt_service();
++    assert(clock_events==1 && !bt_out_on && wg_f8==1 && wg_f8_ts==0);
++    int reset_before=clock_resets;
++    ++epoch;bt_service();assert(clock_resets==reset_before+1 && wg_f8==0 && wg_f8_ts==0);
++    bt_service();assert(clock_resets==reset_before+1);
++    device_status=BLE_STATUS_ADVERTISING;bt_service();
++    assert(clock_resets==reset_before+2);
++    device_status=BLE_STATUS_CONNECTED;++epoch;bt_service();
++    assert(clock_resets==reset_before+3);
++    incoming=0xf80fu;have_incoming=1;mock_ts=0;bt_service();
++    assert(wg_f8==1 && wg_f8_ts==1);
++    incoming=0xfa0fu;have_incoming=1;bt_service();
++    assert(wg_f8==1 && wg_f8_ts==1);
++    SET.sync=4;bt_service();assert(bt_out_on);
++    bt_out_q[0]=0xf80fu;bt_out_r=0;bt_out_w=1;bt_service();assert(sent==1);
++    device_status=BLE_STATUS_ADVERTISING;bt_service();assert(!bt_out_on);
++    SET.usb_only=5;SET.sync=0;bt_service();assert(device_role==0 && !bt_out_on);
++    puts("PASS: central regression and peripheral clock routing");
+     return 0;
+ }
+diff --git a/firmware/ble/ble_api.h b/firmware/ble/ble_api.h
+index 2ab5f97..6e93d2a 100644
+--- a/firmware/ble/ble_api.h
++++ b/firmware/ble/ble_api.h
+@@ -47,6 +47,10 @@ void ble_midi_out_pkt(uint32_t usb_midi_pkt);
+ /* Drain cable-0 USB-MIDI events after ble_service; 1 = packet, 0 = empty.
+  * Disconnect discards stale input. Supports incoming SysEx as USB-MIDI chunks. */
+ int ble_midi_take(uint32_t *usb_midi_pkt);
++/* Sender timestamp for realtime events, UINT32_MAX if absent. */
++int ble_midi_take_timed(uint32_t *pkt, uint32_t *ts);
++uint32_t ble_midi_link_epoch(void);
++uint32_t ble_pad_rx_count(uint32_t *raw);
+ uint32_t ble_midi_rx_drops(void);
+ uint32_t ble_midi_tx_drops(void);
+ /* PlayLoop FM: the host role (Hortator's, as ble_core.h has it; the same layouts): scan, pick, connect, keep the
+@@ -56,6 +60,7 @@ typedef struct { uint8_t addr[6], type, midi; int8_t rssi; char name[24]; uint32
+ typedef struct { uint8_t st, addr[6], type; uint8_t last_reason; uint16_t drops; char name[24]; } ble_ui_slot_t;
+ #endif
+ enum { BLE_UI_LS_IDLE, BLE_UI_LS_CONNECTING, BLE_UI_LS_DISCOVERING, BLE_UI_LS_UP };
++uint32_t ble_ui_role_now(void);
+ void ble_ui_role(int device);              /* 0 host (central), 1 device (advertise); switched once nothing goes on */
+ uint32_t ble_ui_scan_reports(void);
+ int ble_ui_scan_active(void);
+diff --git a/firmware/ble/ble_central.c b/firmware/ble/ble_central.c
+index e1d5438..d5abac9 100644
+--- a/firmware/ble/ble_central.c
++++ b/firmware/ble/ble_central.c
+@@ -348,6 +348,10 @@ static struct {
+     char name[24];                                  /* the scanned name, at the connect */
+ } sl[2];
+ static uint32_t wg_gatt_results;
++enum { WG_GATT_IDLE, WG_GATT_WAIT_SEARCH, WG_GATT_SEARCH, WG_GATT_WAIT_CCC,
++       WG_GATT_RETRY_CCC, WG_GATT_DONE };
++static uint8_t wg_gatt_phase;
++static uint32_t wg_gatt_at, wg_raw_rx, wg_midi_rx;
+ static uint8_t disc_slot;                           /* the slot whose discovery runs (one at a time) */
+ #if !defined(BLE_CONSOLE) || BLE_CONSOLE
+ static uint32_t console_scan_until;                 /* the console's `ble scan`: one window */
+@@ -358,6 +362,7 @@ static const char *err_text = "";                   /* the last error (ble_err)
+ static uint32_t err_code;
+ static uint8_t att_ram[BLE_SDK_ATT_CTRL_BLOCK_SIZE + ATT_MTU + 1024u] __attribute__((aligned(4)));   /* (all links' sends) */
+ static uint8_t search_ram[512] __attribute__((aligned(4)));
++static uint32_t ring_epoch;
+ static uint32_t ring[64], ring_h, ring_t, ring_lost;   /* BLE-MIDI as USB-MIDI packets, to the main loop */
+ /* FM-Link (the core's bt_fml.c, fmlink.c): its messages in, each with the TIMER4 tick it came at (the offset between
+  * two FM-1s is measured from these), to the main loop (ble_service: core_fml_rx); out by ble_fml_send */
+@@ -372,7 +377,10 @@ static void set_deadline(uint32_t ms) { deadline_ms = core_ms() + ms; }
+ 
+ static void ring_put(void *ctx, uint32_t pkt)
+ {
+-    (void)ctx;
++    const ble_midi_t *m=ctx;
++    /* Single-byte real-time events have two unused data bytes. Keep the
++     * timestamp in these bytes only inside the receive ring. */
++    if ((pkt&15u)==15u && m) pkt |= (uint32_t)m->rx_ts << 16;
+     if (ring_h - ring_t < 64u)
+         ring[ring_h++ & 63u] = pkt;
+     else
+@@ -391,7 +399,9 @@ static void fml_put(const uint8_t *p, uint32_t len)
+     fq_h++;
+     fml_in++;
+ }
+-int ble_midi_take(uint32_t *pkt)
++uint32_t ble_midi_link_epoch(void) { return ring_epoch; }
++uint32_t ble_pad_rx_count(uint32_t *raw) {*raw=wg_raw_rx;return wg_midi_rx;}
++int ble_midi_take_timed(uint32_t *pkt, uint32_t *ts)
+ {
+     if (!want || !ble_linked()) {
+         ring_t = ring_h;
+@@ -400,8 +410,18 @@ int ble_midi_take(uint32_t *pkt)
+     if (ring_h == ring_t)
+         return 0;
+     *pkt = ring[ring_t++ & 63u];
++    *ts=0xffffffffu;
++    if ((*pkt&15u)==15u) {
++        if (*pkt&0x80000000u) *ts=(*pkt>>16)&8191u;
++        *pkt &= 0xffffu;
++    }
+     return 1;
+ }
++int ble_midi_take(uint32_t *pkt)
++{
++    uint32_t ts;
++    return ble_midi_take_timed(pkt,&ts);
++}
+ 
+ static int ble_slot_of(uint16_t h)                 /* the host slot of a link handle, -1 none */
+ {
+@@ -439,12 +459,16 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+             packet[2] != BLE_SDK_HCI_SUBEVENT_LE_ENHANCED_CONNECTION_COMPLETE)   /* address type [7], address [8..13] */
+             break;
+         h = (uint16_t)(packet[4] | packet[5] << 8);
++        /* Both GATT roles register callbacks. If the stack delivers a
++         * successful HCI completion twice, do not reject our own live link. */
++        if (!packet[3] && h && (h==con_handle || ble_slot_of(h)>=0)) break;
+         if (packet[6]) {                           /* the device role: a host connected */
+             if (!packet[3] && (!role_now || st != BLE_ADVERTISING))
+                 ble_op_disconnect(h);              /* (not waiting for a host: not wanted) */
+             if (packet[3] || !role_now || st != BLE_ADVERTISING)
+                 break;
+             con_handle = h;
++            ++ring_epoch;ring_t=ring_h;
+             memcpy(peer, &packet[8], 6);
+             ble_midi_reset(&bm);
+             ble_op_multi_att_send_conn_handle(con_handle, 0, 0);   /* (index 0, the server's) */
+@@ -480,23 +504,19 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+         sl[i].con = h;
+         sl[i].midi = sl[i].fml = 0;
+         hs.s[i].dropping = 0;
+-        if (i == 0)
++        if (i == 0) {
++            ++ring_epoch;ring_t=ring_h;
+             ble_midi_reset(&bm);
++        }
+         ble_op_multi_att_send_conn_handle(h, i, 1);   /* (client index: the slot) */
+-        user_client_init(h, search_ram, sizeof search_ram);
+         disc_slot = (uint8_t)i;
+         wg_gatt_results=0;
++        if (i==0) wg_raw_rx=wg_midi_rx=0;
+         hs.s[i].st = HS_DISCOVERING;
+         hs.s[i].deadline_ms = core_ms() + 10000u;
+-        {
+-            int rc=ble_op_search_profile_all();
+-            if (rc) {
+-                set_err("GATT START", (uint32_t)rc);
+-                ble_slot_failed((uint32_t)i);
+-                hs.s[i].dropping=1;
+-                ble_op_disconnect(h);
+-            }
+-        }
++        wg_gatt_at=core_ms()+300u;
++        wg_gatt_phase=WG_GATT_WAIT_SEARCH;
++        set_err("",0);
+         break;
+     case BLE_SDK_HCI_EVENT_DISCONNECTION_COMPLETE:   /* le_net_central.c 917: handle packet[3..4], reason packet[5] */
+         h = (uint16_t)(packet[3] | packet[4] << 8);
+@@ -510,12 +530,15 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+             sl[i].last_reason = packet[5];
+             if (hs.s[i].st == HS_DISCOVERING && !err_text[0])
+                 set_err("GATT DISCONNECT",packet[5]);
++            if ((uint32_t)i==disc_slot) wg_gatt_phase=WG_GATT_IDLE;
++            if (i==0) wg_raw_rx=wg_midi_rx=0;
+             sl[i].con = sl[i].midi = sl[i].fml = 0;
+             ble_op_multi_att_send_conn_handle(0, i, 1);
+             hs.s[i].st = HS_IDLE;
+             hs.s[i].dropping = 0;
+             if (i == 0) {
+                 ctrl_up = 0;
++                ++ring_epoch;ring_t=ring_h;
+                 mo.t = mo.h;                       /* (MIDI out lives only while linked) */
+             }
+             break;
+@@ -527,6 +550,7 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+         multi_att_clear_ccc_config(con_handle);
+         ble_op_multi_att_send_conn_handle(0, 0, 0);
+         con_handle = 0;
++        ++ring_epoch;ring_t=ring_h;
+         fml_heard = 0;
+         ble_ev(EV_DISCONNECTED);                   /* (IDLE, then ble_dev advertises again) */
+         break;
+@@ -603,7 +627,7 @@ static int att_write_cb(uint16_t con, uint16_t handle, uint16_t mode, uint16_t o
+         fml_heard = 1;                             /* FM-Link from the host (another FM-1) */
+         fml_put(buffer, size);
+     } else if (handle == BLE_GATT_MIDI && (st == BLE_SUBSCRIBED || st == BLE_RECEIVING)) {
+-        ble_midi_parse(&bm, buffer, size, ring_put, 0);   /* BLE-MIDI from the host: as a central's notification */
++        ble_midi_parse(&bm, buffer, size, ring_put, &bm);   /* BLE-MIDI from the host: as a central's notification */
+         ble_ev(EV_NOTIFY);
+     }
+     return 0;
+@@ -620,27 +644,19 @@ static void sm_cb(uint8_t type, uint16_t channel, uint8_t *packet, uint16_t size
+ void user_client_report_search_result(search_result_t *r)
+ {
+     uint32_t i = disc_slot;
+-    if (role_now || hs.s[i].st != HS_DISCOVERING || hs.s[i].dropping)
++    if (role_now || role_want || !want || wg_gatt_phase!=WG_GATT_SEARCH || hs.s[i].st != HS_DISCOVERING || hs.s[i].dropping)
+         return;
+     if (r == 0 || r == (search_result_t *)-1) {  /* (void *)-1: the search is over */
+         if (i == 0 && sl[0].midi) {
+-            static const uint8_t on[2] = {1, 0};   /* notifications on: the CCCD after the value */
+-            int rc=ble_op_multi_att_send_data(sl[0].con, sl[0].midi + 1u, (void *)on, 2, BLE_SDK_ATT_OP_WRITE);
+-            if (rc) {
+-                set_err("MIDI CCC", (uint32_t)rc);
+-                ble_slot_failed(0);
+-                hs.s[0].dropping=1;
+-                ble_op_disconnect(sl[0].con);
+-                return;
+-            }
+-            hs.s[0].st = HS_UP;
+-            sl[0].nfail = 0;
+-            ctrl_up = 1;
++            wg_gatt_at=core_ms()+100u;
++            wg_gatt_phase=WG_GATT_WAIT_CCC;
+         } else if (i == 1 && sl[1].fml) {
++            wg_gatt_phase=WG_GATT_DONE;
+             hs.s[1].st = HS_UP;
+             sl[1].nfail = 0;                    /* (FM-Link: the FM-1 notifies once written to) */
+         } else if (!hs.s[i].dropping) {
+-            set_err(i ? "NO FM-LINK" : "NO BLE-MIDI SERVICE", 0);
++            wg_gatt_phase=WG_GATT_IDLE;
++            set_err(i ? "NO FM-LINK" : "NO BLE-MIDI SERVICE", wg_gatt_results);
+             ble_slot_failed(i);
+             hs.s[i].dropping = 1;
+             ble_op_disconnect(sl[i].con);
+@@ -657,10 +673,14 @@ void user_client_report_search_result(search_result_t *r)
+ void user_client_report_data_callback(att_data_report_t *d)
+ {
+     int i = ble_slot_of(d->conn_handle);
++    if (i==0) ++wg_raw_rx;
+     if (d->packet_type != BLE_SDK_GATT_EVENT_NOTIFICATION || i < 0 || hs.s[i].st != HS_UP)
+         return;
+-    if (i == 0 && d->value_handle == sl[0].midi)
+-        ble_midi_parse(&bm, d->blob, d->blob_length, ring_put, 0);
++    if (i == 0 && d->value_handle == sl[0].midi) {
++        uint32_t before=bm.msgs;
++        ble_midi_parse(&bm, d->blob, d->blob_length, ring_put, &bm);
++        wg_midi_rx+=bm.msgs-before;
++    }
+     else if (i == 1 && d->value_handle == sl[1].fml)
+         fml_put(d->blob, d->blob_length);
+ }
+@@ -768,17 +788,18 @@ static int ble_host_idle(void)                     /* the host side has nothing
+  * (ble_profile_init) */
+ static void ble_role_apply(void)
+ {
+-    if (role_want == role_now || st == BLE_OFF || st == BLE_STARTING || st == BLE_FAILED || !ble_host_idle())
+-        return;
+-    if (st == BLE_ADVERTISING) {
+-        ble_op_adv_enable(0);
+-        st = BLE_IDLE;
+-    }
+-    if (st != BLE_IDLE) {
+-        if (con_handle)
+-            ble_op_disconnect(con_handle);         /* (its disconnection-complete makes it IDLE) */
++    static uint32_t quiet_since;
++    static uint8_t quiet;
++    /* Only ble_dev/ble_host own teardown commands. Wait for the real
++     * disconnection callback and a quiet interval before starting the
++     * other role. Never disconnect twice from two state-machine paths. */
++    if (role_want == role_now || st != BLE_IDLE || con_handle || !ble_host_idle()) {
++        quiet=0;
+         return;
+     }
++    if (!quiet) {quiet=1;quiet_since=core_ms();return;}
++    if (core_ms()-quiet_since<250u) return;
++    quiet=0;
+     role_now = role_want;
+ }
+ static void ble_adv_on(void)                       /* le_trans_data.c 800-865: connectable, 100 ms, every channel */
+@@ -821,6 +842,47 @@ static int ble_slot_listed(uint32_t i, uint32_t now, uint32_t *seen)   /* the ta
+         }
+     return 0;
+ }
++/* Pocket FX: perform vendor GATT operations after the callbacks return.
++ * A queued CCC write is NOT proof of remote acknowledgement. The display
++ * separately reports whether this link has delivered parsed MIDI. */
++static void wg_gatt_service(uint32_t now)
++{
++    uint32_t i=disc_slot;
++    if (i>=2u || !hs.want || hs.s[i].mismatch || hs.s[i].dropping ||
++        !sl[i].con || (int32_t)(now-wg_gatt_at)<0) return;
++    if (wg_gatt_phase==WG_GATT_WAIT_SEARCH && hs.s[i].st==HS_DISCOVERING) {
++        memset(search_ram,0,sizeof search_ram);
++        user_client_init(sl[i].con,search_ram,sizeof search_ram);
++        wg_gatt_phase=WG_GATT_SEARCH;
++        int rc=ble_op_search_profile_all();
++        if (rc) {
++            wg_gatt_phase=WG_GATT_IDLE;
++            set_err("GATT START",(uint32_t)rc);
++            ble_slot_failed(i);hs.s[i].dropping=1;ble_op_disconnect(sl[i].con);
++        }
++    } else if (i==0 && wg_gatt_phase==WG_GATT_WAIT_CCC && hs.s[0].st==HS_DISCOVERING && sl[0].midi) {
++        static const uint8_t on[2]={1,0};
++        int rc=ble_op_multi_att_send_data(sl[0].con,sl[0].midi+1u,(void*)on,2,BLE_SDK_ATT_OP_WRITE);
++        if (rc) {
++            wg_gatt_phase=WG_GATT_IDLE;
++            set_err("MIDI CCC",(uint32_t)rc);
++            ble_slot_failed(0);hs.s[0].dropping=1;ble_op_disconnect(sl[0].con);
++            return;
++        }
++        hs.s[0].st=HS_UP;sl[0].nfail=0;ctrl_up=1;
++        wg_gatt_at=now+1200u;wg_gatt_phase=WG_GATT_RETRY_CCC;
++    } else if (i==0 && wg_gatt_phase==WG_GATT_RETRY_CCC && hs.s[0].st==HS_UP) {
++        static const uint8_t on[2]={1,0};
++        wg_gatt_phase=WG_GATT_DONE;
++        /* One idempotent retry only on a silent link; never loop GATT
++         * discovery, never tear down a working link just for inactivity. */
++        if (!wg_midi_rx && sl[0].midi) {
++            int rc=ble_op_multi_att_send_data(sl[0].con,sl[0].midi+1u,(void*)on,2,BLE_SDK_ATT_OP_WRITE);
++            if (rc) set_err("MIDI CCC RETRY",(uint32_t)rc);
++        }
++    }
++}
++
+ static void ble_host(void)                         /* ble_service, the host role: the step applied */
+ {
+     static struct create_conn_param_t c;           /* (static, as the SDK's scan_buffer) */
+@@ -843,6 +905,7 @@ static void ble_host(void)                         /* ble_service, the host role
+         s->tried = sl[i].fail;
+         s->mismatch = s->st != HS_IDLE && (!s->target || memcmp(sl[i].addr, sl[i].tgt, 6));
+     }
++    wg_gatt_service(now);
+     act = ble_host_step(&hs, now, &i);
+     switch (act) {
+     case BH_SCAN_ON:                               /* continuous with no link, 8 ms in 24 beside one (multi_demo) */
+diff --git a/firmware/ble/ble_midi.c b/firmware/ble/ble_midi.c
+index de1d939..74545ab 100644
+--- a/firmware/ble/ble_midi.c
++++ b/firmware/ble/ble_midi.c
+@@ -65,12 +65,15 @@ static void sx_byte(ble_midi_t *m, ble_midi_out_fn out, void *ctx, uint8_t b)
+ 
+ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn out, void *ctx)
+ {
++    uint32_t high, prev_low=0, seen=0;
+     uint32_t i, want_ts, sx_ts = 0;               /* sx_ts: the last SysEx byte was a timestamp */
+     if (n < 2u || (p[0] & 0xC0u) != 0x80u) {
+         m->errors++;
+         return;
+     }
+     m->packets++;
++    m->rx_ts = 0;
++    high = (uint32_t)(p[0] & 63u) << 7;
+     want_ts = !m->in_sysex;                       /* a SysEx continuation starts with data */
+     if (m->need) {                                /* a message cut off at the last packet's end */
+         m->errors++;
+@@ -85,6 +88,7 @@ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn
+                 continue;
+             }
+             if (!sx_ts && !(b == 0xF7u && (i + 1u == n || !(p[i + 1u] & 0x80u)))) {
++                m->rx_ts=0; /* ambiguous SysEx timing: no fabricated clock timestamp */
+                 sx_ts = 1;                        /* the timestamp (a bare F7 at the end or before data: the end) */
+                 continue;
+             }
+@@ -105,11 +109,15 @@ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn
+         }
+         if (b & 0x80u) {
+             if (want_ts) {                        /* timestamp byte */
++                uint32_t low=b & 127u;
++                if (seen && low<prev_low) high=(high+128u)&8191u;
++                prev_low=low;seen=1;
++                m->rx_ts=(uint16_t)(0x8000u | high | low);
+                 want_ts = 0;
+                 continue;
+             }
+             if (b < 0xF8u && m->need && i + 1u < n && p[i + 1u] >= 0xF8u)
+-                continue;                         /* the timestamp of a real-time byte inside a message */
++                { m->rx_ts=0; continue; }         /* interleaved timing not reconstructed */
+             if (b >= 0xF8u) {                     /* real-time: one byte, keeps running status */
+                 emit(m, out, ctx, b, 0, 0);
+                 want_ts = 1;
+diff --git a/firmware/ble/ble_midi.h b/firmware/ble/ble_midi.h
+index 36aef6f..de5b210 100644
+--- a/firmware/ble/ble_midi.h
++++ b/firmware/ble/ble_midi.h
+@@ -10,6 +10,7 @@ typedef void (*ble_midi_out_fn)(void *ctx, uint32_t usb_pkt);
+ typedef struct {
+     uint8_t status, need, got, d0, running;
+     uint8_t in_sysex, sx_n, sx_buf[3];
++    uint16_t rx_ts; /* bit 15: valid, low 13: sender ms */
+     uint32_t sx_len;
+     uint32_t packets, msgs, errors, sysex_done;
+ } ble_midi_t;
+diff --git a/firmware/playloop/fm1_ble.c b/firmware/playloop/fm1_ble.c
+index 1aef5aa..e5d33d8 100644
+--- a/firmware/playloop/fm1_ble.c
++++ b/firmware/playloop/fm1_ble.c
+@@ -123,6 +123,43 @@ static int bt_is_fm1(const char *n)
+     return 0;
+ }
+ 
++/* Pocket FX: BLE sender clock timeline. No change to USB or MIDI payloads. */
++typedef struct {
++    uint32_t at, last_local;
++    uint16_t last_ts, fraction;
++    uint8_t valid, reason;
++    uint16_t delta; /* diagnostics occupy the original struct's padding */
++} wg_clock_t;
++_Static_assert(sizeof(wg_clock_t)<=16, "clock state must fit pool headroom");
++static uint32_t wg_clock_at(wg_clock_t *c,uint32_t ts,uint32_t now,uint32_t ms,uint32_t sr)
++{
++    uint32_t dt=(ts-c->last_ts)&8191u;
++    c->delta=(uint16_t)dt;
++    c->reason=(uint8_t)((ts>8191u ? 1u : 0u) | (!c->valid ? 2u : 0u) |
++                        (ms-c->last_local>1000u ? 4u : 0u) | (dt>1000u ? 8u : 0u));
++    /* Re-anchor after long silence, missing timestamps, or sender jumps.
++     * Timestamp zero is valid, including wrap at 8192 ms. */
++    if (ts>8191u || !c->valid || ms-c->last_local>1000u || dt>1000u) {
++        c->valid=(uint8_t)(ts<=8191u);
++        c->at=now;c->fraction=0;
++    } else {
++        uint32_t n=dt*sr+c->fraction;
++        c->at+=n/1000u;c->fraction=n%1000u;
++        /* Bound clock-domain drift or a sender reset. Do not clamp normal
++         * per-packet jitter; doing so would reintroduce arrival timing. */
++        int32_t err=(int32_t)(now-c->at);
++        if (err>(int32_t)(sr/2u) || err<-(int32_t)(sr/2u)) {
++            c->reason|=16u;
++            c->at=now;c->fraction=0;
++        }
++    }
++    c->last_ts=ts;c->last_local=ms;
++    return c->at;
++}
++
++static wg_clock_t wg_clock __attribute__((section(".pool")));
++static uint32_t wg_epoch,wg_f8,wg_f8_ts;
++static uint8_t wg_clock_link;
+ /* Main-loop BLE controller policy. Slot 0 can be a clock peer OR a pad,
+  * never both. This deliberately does not implement BLE LED transmission. */
+ static uint8_t wg_role, wg_selected, wg_many, wg_addr[6], wg_type;
+@@ -134,6 +171,7 @@ static void wg_clear(void)
+ {
+     static const uint8_t zero[6];
+     if (bt_pad_up || wg_role==2) grid_pad_link_reset();
++    wg_clock.valid=0;wg_clock_link=0;wg_f8=wg_f8_ts=0;seq_ble_clock_reset();
+     bt_pad_up=0;wg_selected=0;wg_many=0;wg_role=0;
+     wg_seen=wg_midi_seen=wg_matches=wg_discovering=wg_block=0;wg_report_base=ble_ui_scan_reports();
+     ble_ui_slot_target(0,zero,0);
+@@ -162,7 +200,14 @@ static const char *bt_pad_why(void)
+     static char msg[32];
+     uint32_t code=0;
+     const char *err=ble_last_error(&code);
+-    if (bt_pad_up) return "";
++    if (bt_pad_up) {
++        uint32_t raw,rx=ble_pad_rx_count(&raw);
++        if (!rx) {
++            g_fmt(msg,sizeof msg,"press pad rx%d raw%d",(int)rx,(int)raw);
++            return msg;
++        }
++        return "";
++    }
+     if (wg_block==2) {
+         g_fmt(msg,sizeof msg,"fatal %d h%d a%d",(int)wg_prev_fatal,(int)wg_prev_heap,(int)wg_prev_fails);
+         return msg;
+@@ -199,10 +244,53 @@ static void bt_service(void)
+      * then reselect BT DRUM for an explicit retry. No automatic reboot loop. */
+     if (wg_block==2) {ble_service();return;}
+     if (bt_want && !bt_started && fm1_ms>2000u) {
+-        ble_ui_role(0);ble_user_start();bt_started=1;
++        ble_ui_role(role==1);ble_user_start();bt_started=1;
+     }
++    /* Test-only: clock modes advertise; pad modes remain central.
++     * Request the role every pass, including live mode changes. The existing
++     * stack drains the old link and applies the role only when idle. */
++    if (bt_started && role) ble_ui_role(role==1);
+     ble_service();
+     if (!bt_started || !role) return;
++    if (role==1) {
++        up=ble_ui_role_now()==1 && ble_get_status()==BLE_STATUS_CONNECTED;
++        {
++            uint32_t f=irq_save();
++            bt_out_on=(uint8_t)(up && SET.sync==4);
++            if (!bt_out_on) bt_out_r=bt_out_w;
++            irq_restore(f);
++        }
++        uint32_t epoch=ble_midi_link_epoch();
++        int following=up && SET.sync==5;
++        if (wg_clock_link!=following || wg_epoch!=epoch) {
++            wg_clock.valid=0;wg_f8=wg_f8_ts=0;seq_ble_clock_reset();
++            wg_clock_link=(uint8_t)following;wg_epoch=epoch;
++        }
++        if (!following) wg_clock.valid=0;
++        if (!up) return;
++        uint32_t ts;
++        for (unsigned i=0;i<32 && ble_midi_take_timed(&pkt,&ts);++i)
++            if (SET.sync==5 && (pkt&15u)==15u) {
++                uint8_t st=(uint8_t)(pkt>>8);
++                if (st==0xf8u) {
++                    ++wg_f8;
++                    if (ts<=8191u) ++wg_f8_ts;
++                }
++                if (st==0xf8u || st==0xfau || st==0xfbu || st==0xfcu)
++                    seq_clock_in(st,wg_clock_at(&wg_clock,ts,eng_now(),fm1_ms,(uint32_t)eng_sr()));
++            }
++        while (SET.sync==4 && budget--) {
++            int got;
++            uint32_t f=irq_save();
++            got=bt_out_r!=bt_out_w;
++            if (got) {pkt=bt_out_q[bt_out_r%BT_OUT_Q];bt_out_r++;}
++            irq_restore(f);
++            if (!got) break;
++            ble_midi_out_pkt(pkt);
++        }
++        return;
++    }
++    if (ble_ui_role_now()!=0) return;
+     if (!ble_ui_slot(0,&sl)) return;
+     sl.name[23]=0;
+     has=wg_selected;
+@@ -303,14 +391,48 @@ int plat_bt_state(void)                      /* 0 off, 1 starting, 2 looking, 3
+     case BLE_STATUS_OFF: case BLE_STATUS_STOPPING: return 0;
+     default: break;
+     }
++    if (!wg_mode(SET.usb_only)) {
++        if (ble_ui_role_now()!=1) return 1;
++        switch (ble_get_status()) {
++        case BLE_STATUS_CONNECTED: return 4;
++        case BLE_STATUS_ADVERTISING: return 2;
++        default: return 1;
++        }
++    }
+     if (!ble_ui_slot(0, &sl)) return 1;
+     if (sl.st == BLE_UI_LS_UP) return 4;
+     if (sl.st != BLE_UI_LS_IDLE) return 3;
+     return ble_started() ? 2 : 1;
+ }
++/* Three read-only views, two seconds each; no additional static buffer. */
++static void bt_clock_diag_text(char *out, int cap)
++{
++    switch ((fm1_ms / 2000u) % 3u) {
++    case 0:
++        g_fmt(out,cap,"F8%d T%d",(int)(wg_f8%100000u),(int)(wg_f8_ts%100000u));
++        break;
++    case 1:
++        g_fmt(out,cap,"TS%d D%d R%d",(int)wg_clock.last_ts,(int)wg_clock.delta,(int)wg_clock.reason);
++        break;
++    default: {
++        uint32_t k, us;
++        int live=seq_ble_clock_debug(&k,&us);
++        g_fmt(out,cap,"L%d K%d U%d",live,(int)k,(int)us);
++        break;
++    }
++    }
++}
++
+ const char *plat_bt_peer(void)
+ {
+     static ble_ui_slot_t sl;
++    if (!wg_mode(SET.usb_only)) {
++        static char clock_msg[24];
++        if (!bt_ok || !bt_want || ble_ui_role_now()!=1 || ble_get_status()!=BLE_STATUS_CONNECTED) return "";
++        if (SET.sync!=5) return "BLE host";
++        bt_clock_diag_text(clock_msg,sizeof clock_msg);
++        return clock_msg;
++    }
+     if (!bt_ok || !ble_ui_slot(0, &sl) || sl.st != BLE_UI_LS_UP) return "";
+     sl.name[23] = 0;
+     return sl.name;
+diff --git a/firmware/playloop/fm1_main.c b/firmware/playloop/fm1_main.c
+index 27261ee..9bb2689 100644
+--- a/firmware/playloop/fm1_main.c
++++ b/firmware/playloop/fm1_main.c
+@@ -841,7 +841,10 @@ static void host_service(uint32_t m)
+         RING_PUBLISH();
+         mi_r++;
+         if ((p & 15u) == 0xFu) {             /* clock / start / continue / stop: Sync MIDI IN (its time, in samples) */
+-            seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
++            /* BT IN has its own timestamp domain and receive path.
++             * USB realtime must not reset or perturb that acquisition. */
++            if (SET.sync != 5)
++                seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
+             continue;
+         }
+         if (!wg_mode(SET.usb_only) && host_on && src == 1u) grid_event((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));

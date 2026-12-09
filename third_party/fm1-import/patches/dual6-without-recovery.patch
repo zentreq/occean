@@ -1,0 +1,13 @@
+--- a/app/pl_seq.c
++++ b/app/pl_seq.c
+@@ -183,10 +183,6 @@
+         float rel = (float)(int32_t)(at - X.base);
+         X.n++;
+         if (X.live && d >= 0 && (float)d < eng_sr() && (X.t <= 0.0f || (float)d < X.t * 3.0f)) {
+-            /* A run of equal BLE timestamps can exhaust learning with a zero
+-             * period. Restart learning on the first valid positive interval.
+-             * Leave established positive periods and wired MIDI unchanged. */
+-            if (SET.sync == 5 && X.t <= 0.0f && d > 0) X.k = 0;
+             if (X.k < 24u) {             /* the first 24: their mean, the place as it came */
+                 X.k++;
+                 X.t += ((float)d - X.t) / (float)X.k;

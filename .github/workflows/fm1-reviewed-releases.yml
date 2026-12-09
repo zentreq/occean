@@ -1,0 +1,97 @@
+name: Reviewed FM-1 archive releases
+on:
+  push:
+    paths:
+      - 'releases/fm1-import/catalog.json'
+      - 'third_party/fm1-import/**'
+      - 'tools/packaging/*fm1*'
+      - '.github/workflows/fm1-reviewed-releases.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reviewed-fm1-releases
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: dual6
+            repository: zentreq/playloop-fm
+            revision: 143b7aa432605b2471d7549e86852e6fdcdcf42a
+          - family: '143'
+            repository: PerplexOn/playloop-fm
+            revision: 6f60aaf683c0505c5b309fd4bba4170544826f42
+          - family: '144'
+            repository: PerplexOn/playloop-fm
+            revision: 7d306f180f16190e5439d2ff36907dd5d7139b02
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.revision }}
+          path: work/source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fm1-inputs
+          key: fm1-import-inputs-${{ hashFiles('third_party/fm1-import/tools/fetch-build-inputs.py') }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ac79-bt-sdk
+          key: fm1-import-bt-${{ hashFiles('work/source/tools/ci_fetch_bt_sdk.sh') }}
+      - name: Fetch and verify exact build inputs
+        run: |
+          python3 third_party/fm1-import/tools/fetch-build-inputs.py "$RUNNER_TEMP/fm1-inputs"
+          bash work/source/tools/ci_fetch_bt_sdk.sh "$RUNNER_TEMP/ac79-bt-sdk"
+      - name: Rebuild exact reviewed files and verify native format
+        env:
+          JIELI_TOOLCHAIN: ${{ runner.temp }}/fm1-inputs/jieli-linux-toolchains-20260730.1
+          AC79_SDK: ${{ runner.temp }}/fm1-inputs/ac79-sdk
+          AC79_BT_SDK: ${{ runner.temp }}/ac79-bt-sdk
+        run: python3 tools/packaging/build_fm1_import.py '${{ matrix.family }}'
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: fm1-build-failure-${{ matrix.family }}
+          path: build-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v5
+        with:
+          name: reviewed-native-${{ matrix.family }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: reviewed-native-*
+          path: dist
+          merge-multiple: true
+      - name: Validate all assets, upload drafts, independently verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/packaging/publish_fm1_import.py

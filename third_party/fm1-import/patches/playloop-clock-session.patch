@@ -1,0 +1,141 @@
+diff --git a/app/pl_app.h b/app/pl_app.h
+index 967d545..a7d729f 100644
+--- a/app/pl_app.h
++++ b/app/pl_app.h
+@@ -201,6 +201,7 @@ void seq_apply_fx(void);                 /* live / recorded fx to the engine, ev
+ float seq_step_samples(void);
+ /* an outside MIDI clock (Sync FOLLOW, BT FOLLOW; the platform's main loop hands in F8 FA FB FC with their time) */
+ void seq_clock_in(uint8_t st, uint32_t at);
++void seq_ble_clock_reset(void);            /* main loop: a fresh BT IN session, no USB or transport reset */
+ int seq_following(void);
+ float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
+ void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
+diff --git a/app/pl_seq.c b/app/pl_seq.c
+index ec6a08b..7fb17f5 100644
+--- a/app/pl_seq.c
++++ b/app/pl_seq.c
+@@ -159,6 +159,14 @@ float seq_step_samples(void)
+     return eng_sr() * 60.0f / (float)S.bpm / 4.0f;
+ }
+ 
++void seq_ble_clock_reset(void)
++{
++    if (SET.sync != 5) return;
++    X.live = 0; X.k = 0; X.t = 0.0f; X.p = 0.0f; X.lost = 0;
++    X.n = Q.tick_count * 6u;
++    X.base = X.last = eng_now();
++}
++
+ void seq_clock_in(uint8_t st, uint32_t at)
+ {
+     if (!seq_following()) { X.live = 0; X.k = 0; return; }
+diff --git a/firmware/ble/ble_api.h b/firmware/ble/ble_api.h
+index cd56882..f1f803f 100644
+--- a/firmware/ble/ble_api.h
++++ b/firmware/ble/ble_api.h
+@@ -47,6 +47,7 @@ void ble_midi_out_pkt(uint32_t usb_midi_pkt);
+ /* Drain cable-0 USB-MIDI events after ble_service; 1 = packet, 0 = empty.
+  * Disconnect discards stale input. Supports incoming SysEx as USB-MIDI chunks. */
+ int ble_midi_take(uint32_t *usb_midi_pkt);
++uint32_t ble_midi_link_epoch(void);          /* changes when the MIDI link connects or disconnects */
+ uint32_t ble_midi_rx_drops(void);
+ uint32_t ble_midi_tx_drops(void);
+ /* PlayLoop FM: the host role (Hortator's, as ble_core.h has it; the same layouts): scan, pick, connect, keep the
+diff --git a/firmware/ble/ble_central.c b/firmware/ble/ble_central.c
+index 64bdf31..7ffcabf 100644
+--- a/firmware/ble/ble_central.c
++++ b/firmware/ble/ble_central.c
+@@ -358,6 +358,7 @@ static uint32_t err_code;
+ static uint8_t att_ram[BLE_SDK_ATT_CTRL_BLOCK_SIZE + ATT_MTU + 1024u] __attribute__((aligned(4)));   /* (all links' sends) */
+ static uint8_t search_ram[512] __attribute__((aligned(4)));
+ static uint32_t ring[64], ring_h, ring_t, ring_lost;   /* BLE-MIDI as USB-MIDI packets, to the main loop */
++static uint32_t ring_epoch;
+ /* FM-Link (the core's bt_fml.c, fmlink.c): its messages in, each with the TIMER4 tick it came at (the offset between
+  * two FM-1s is measured from these), to the main loop (ble_service: core_fml_rx); out by ble_fml_send */
+ static struct { uint32_t t; uint8_t len, b[20]; } fq[16];   /* (8 overflowed with two links: `lost`, 2026-10-22) */
+@@ -390,6 +391,13 @@ static void fml_put(const uint8_t *p, uint32_t len)
+     fq_h++;
+     fml_in++;
+ }
++static void ble_midi_session_reset(void)
++{
++    ring_t = ring_h;
++    ble_midi_reset(&bm);
++    ++ring_epoch;
++}
++uint32_t ble_midi_link_epoch(void) { return ring_epoch; }
+ int ble_midi_take(uint32_t *pkt)
+ {
+     if (!want || !ble_linked()) {
+@@ -445,7 +453,7 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+                 break;
+             con_handle = h;
+             memcpy(peer, &packet[8], 6);
+-            ble_midi_reset(&bm);
++            ble_midi_session_reset();
+             ble_op_multi_att_send_conn_handle(con_handle, 0, 0);   /* (index 0, the server's) */
+             multi_att_set_ccc_config(con_handle, BLE_GATT_MIDI_CCC, 0);   /* notifications off until this host */
+             multi_att_set_ccc_config(con_handle, BLE_GATT_FML_CCC, 0);    /* turns them on */
+@@ -480,7 +488,7 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+         sl[i].midi = sl[i].fml = 0;
+         hs.s[i].dropping = 0;
+         if (i == 0)
+-            ble_midi_reset(&bm);
++            ble_midi_session_reset();
+         ble_op_multi_att_send_conn_handle(h, i, 1);   /* (client index: the slot) */
+         user_client_init(h, search_ram, sizeof search_ram);
+         disc_slot = (uint8_t)i;
+@@ -504,6 +512,7 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+             hs.s[i].dropping = 0;
+             if (i == 0) {
+                 ctrl_up = 0;
++                ble_midi_session_reset();
+                 mo.t = mo.h;                       /* (MIDI out lives only while linked) */
+             }
+             break;
+@@ -515,6 +524,7 @@ static void cbk_packet_handler(uint8_t type, uint16_t channel, uint8_t *packet,
+         multi_att_clear_ccc_config(con_handle);
+         ble_op_multi_att_send_conn_handle(0, 0, 0);
+         con_handle = 0;
++        ble_midi_session_reset();
+         fml_heard = 0;
+         ble_ev(EV_DISCONNECTED);                   /* (IDLE, then ble_dev advertises again) */
+         break;
+diff --git a/firmware/playloop/fm1_ble.c b/firmware/playloop/fm1_ble.c
+index 1a56c9f..7800864 100644
+--- a/firmware/playloop/fm1_ble.c
++++ b/firmware/playloop/fm1_ble.c
+@@ -8,6 +8,9 @@
+  * (the other side keeps no pairing), the radio trim is looked up in the flash at every start. */
+ #include "ble_api.h"
+ 
++/* Session observations use the pool to preserve application-RAM headroom. */
++static struct { uint32_t epoch; uint8_t sync, up; } bt_clock_session __attribute__((section(".pool")));
++
+ /* ---- MIDI out: one producer (the audio interrupt), one consumer (the main loop) */
+ #define BT_OUT_Q 32u
+ #define BT_CLOCK_ROOM 8u                     /* clocks stop at 8 queued: a busy loop builds no stale clock backlog */
+@@ -138,6 +141,15 @@ static void bt_service(void)
+     ble_service();
+     if (!bt_started) return;
+     up = ble_ui_slot(0, &sl) && sl.st == BLE_UI_LS_UP;
++    {
++        uint32_t epoch = ble_midi_link_epoch();
++        if (bt_clock_session.epoch != epoch || bt_clock_session.sync != SET.sync || bt_clock_session.up != (uint8_t)up) {
++            seq_ble_clock_reset();             /* only BT IN; no Play/Stop and no change to USB acquisition */
++            bt_clock_session.epoch = epoch;
++            bt_clock_session.sync = SET.sync;
++            bt_clock_session.up = (uint8_t)up;
++        }
++    }
+     {   /* no target, or the one we had gone for 30 s: the strongest FM-1 around (looked for continuously until then) */
+         static const uint8_t Z[6];
+         static uint32_t lost_at;
+@@ -181,6 +193,7 @@ void plat_bt_enable(int on)
+ {
+     if (!bt_ok || (on != 0) == bt_want) return;
+     bt_want = (uint8_t)(on != 0);
++    if (!bt_want) bt_clock_session.sync = bt_clock_session.up = 0;
+     if (!bt_want && bt_started) {
+         ble_user_stop();
+         bt_started = 0;                      /* (on again: ble_user_start wants the links back) */

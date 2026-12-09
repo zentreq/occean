@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-09",
+  "common": {
+    "personality": "playloop-bt",
+    "device_slug": "fm1",
+    "device": "M-VAVE FM-1 (original FM-1 hardware, AC791N)",
+    "board_revisions": [
+      "Tested production FM-1 units; PCB revision was not recorded. Other revisions are unverified."
+    ],
+    "package_format": "Native FM-1 FWSC: AC791N update envelope with generated 0x93000-byte flash image and reviewed OTA loader; original package identity retained.",
+    "tested_updater": "Pocket Updater 0.3.11: automated PlayLoop/FOMAJAM import and native universal build checks passed. Physical firmware installations were reported; the updater version used for each hardware run was not independently recorded.",
+    "validation_status": "reviewed-experimental",
+    "installation_notes": "Use the individual .fwsc asset, verify SHA-256, back up projects and use a compatible FM-1 updater. The OCCEAN filename is a distribution alias: it does not change the embedded firmware version or product identity. Do not select files by the displayed version alone.",
+    "recovery_notes": "Retain a known-working FM-1 FWSC and compatible updater before installation. Use the existing FM-1 USB update/rescue path documented in the pinned source. The reviewed OTA loader writes only the application range [0x4000,0x93000), preserving boot/calibration areas; its exact SHA-256 is checked. No raw-flash or bootloader replacement is included. Hardware ROM rescue is not claimed as tested.",
+    "unsupported_variants": "SMK-37, SMK-37 Elite/MKE, other M-VAVE products, unknown PCB revisions and untested simultaneous central/peripheral links. These files are not ETHER/HEAT/GRAIN/TIME/MOTION/FORM firmware.",
+    "license_notices": [
+      "LICENSE-GPL-3.0.txt",
+      "LICENSE-Apache-2.0.txt",
+      "LICENSE-MPL-2.0.txt",
+      "NOTICE-felucca-bsp.txt",
+      "NOTICE-playloop.txt"
+    ],
+    "public_review_approved": true,
+    "native_package_verified": true,
+    "recovery_reviewed": true
+  },
+  "assets": [
+    {
+      "version": "1.3.1-dual6",
+      "family": "dual6",
+      "original_filename": "playloop-bt-1.3.1-dual6.fwsc",
+      "embedded_release": "1.3.1-dual6",
+      "filename": "occean-playloop-bt-fm1-1.3.1-dual6.fwsc",
+      "title": "PlayLoop BT 1.3.1-dual6 — Archived peripheral clock experiment",
+      "upstream_repository": "zentreq/playloop-fm",
+      "upstream_commit": "143b7aa432605b2471d7549e86852e6fdcdcf42a",
+      "patches": [
+        "playloop-dual6-recovery.patch",
+        "dual6-without-recovery.patch",
+        "dual6-without-diagnostics.patch"
+      ],
+      "sha256": "5520991e862225259e26d0026e6ae4937f3d973cf31981782f9df74e3b351c7a",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010301",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4160,
+      "pool_free": 8192,
+      "review_evidence": "I completed the earlier 27/27 integration checks. With FOMAJAM BT 0.1.12, connection and Play/Stop worked but tempo acquisition stalled; F8/T counts alone did not establish synchronization.",
+      "known_limitations": "I completed the earlier 27/27 integration checks. With FOMAJAM BT 0.1.12, connection and Play/Stop worked but tempo acquisition stalled; F8/T counts alone did not establish synchronization. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.3.1-dual6-diag1",
+      "family": "dual6",
+      "original_filename": "playloop-bt-1.3.1-dual6-diag1.fwsc",
+      "embedded_release": "1.3.1-dual6",
+      "filename": "occean-playloop-bt-fm1-1.3.1-dual6-diag1.fwsc",
+      "title": "PlayLoop BT 1.3.1-dual6-diag1 — Read-only clock diagnostic",
+      "upstream_repository": "zentreq/playloop-fm",
+      "upstream_commit": "143b7aa432605b2471d7549e86852e6fdcdcf42a",
+      "patches": [
+        "playloop-dual6-recovery.patch",
+        "dual6-without-recovery.patch"
+      ],
+      "sha256": "a63ebbe6a4d6bc9afc374979ebca84d23b64bcb6d61327d7c40c89c3683f1954",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010301",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4160,
+      "pool_free": 8192,
+      "review_evidence": "I installed this diagnostic and observed the zero-period L1 K24 U0 state despite positive sender timestamp progression. This build diagnoses the fault and does not fix it.",
+      "known_limitations": "I installed this diagnostic and observed the zero-period L1 K24 U0 state despite positive sender timestamp progression. This build diagnoses the fault and does not fix it. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.3.1-dual6-recovery1",
+      "family": "dual6",
+      "original_filename": "playloop-bt-1.3.1-dual6-recovery1.fwsc",
+      "embedded_release": "1.3.1-dual6",
+      "filename": "occean-playloop-bt-fm1-1.3.1-dual6-recovery1.fwsc",
+      "title": "PlayLoop BT 1.3.1-dual6-recovery1 — Peripheral clock recovery experiment",
+      "upstream_repository": "zentreq/playloop-fm",
+      "upstream_commit": "143b7aa432605b2471d7549e86852e6fdcdcf42a",
+      "patches": [
+        "playloop-dual6-recovery.patch"
+      ],
+      "sha256": "4ac8420b0066412f0c6d32fa174105e635fad4411f8025808d3be179d7df5147",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010301",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4160,
+      "pool_free": 8192,
+      "review_evidence": "I observed tempo following within 1–3 seconds after acquisition. A cold start with the original FOMAJAM sender could take longer; the later fixed sender passed the targeted 40-second idle test. Long-term phase and all hardware revisions remain unverified.",
+      "known_limitations": "I observed tempo following within 1–3 seconds after acquisition. A cold start with the original FOMAJAM sender could take longer; the later fixed sender passed the targeted 40-second idle test. Long-term phase and all hardware revisions remain unverified. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.3-reference.1",
+      "family": "143",
+      "original_filename": "playloop-bt-1.4.3.fwsc",
+      "embedded_release": "1.4.3",
+      "filename": "occean-playloop-bt-fm1-1.4.3-reference.1.fwsc",
+      "title": "PlayLoop BT 1.4.3-reference.1 — Archived clean upstream reference",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "6f60aaf683c0505c5b309fd4bba4170544826f42",
+      "patches": [],
+      "sha256": "d63d884264651cbe4a44fd7af17f665dbd29b8a907457bcc1cc02e407b0cdaa1",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010403",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8208,
+      "review_evidence": "Target build and original guards passed. I have not reported physical results for this exact reference binary.",
+      "known_limitations": "Target build and original guards passed. I have not reported physical results for this exact reference binary. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.3-sync1",
+      "family": "143",
+      "original_filename": "playloop-bt-1.4.3-sync1.fwsc",
+      "embedded_release": "1.4.3",
+      "filename": "occean-playloop-bt-fm1-1.4.3-sync1.fwsc",
+      "title": "PlayLoop BT 1.4.3-sync1 — Archived source-isolation candidate",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "6f60aaf683c0505c5b309fd4bba4170544826f42",
+      "patches": [
+        "playloop-clock-source.patch"
+      ],
+      "sha256": "895e9542ccf3acb33d60de4d53f57bbe0be0b24a9e93096166fd8d8a04c6f987",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010403",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8208,
+      "review_evidence": "Actual-code routing tests and target guards passed with zero RAM growth. Physical source-isolation validation of this exact binary remains pending.",
+      "known_limitations": "Actual-code routing tests and target guards passed with zero RAM growth. Physical source-isolation validation of this exact binary remains pending. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.4-reference.1",
+      "family": "144",
+      "original_filename": "playloop-bt-1.4.4.fwsc",
+      "embedded_release": "1.4.4",
+      "filename": "occean-playloop-bt-fm1-1.4.4-reference.1.fwsc",
+      "title": "PlayLoop BT 1.4.4-reference.1 — Clean upstream reference",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "7d306f180f16190e5439d2ff36907dd5d7139b02",
+      "patches": [],
+      "sha256": "beb3e3dce2435395101ad6e712f4bf849917cc28daa96f37d2cd69bb91d3b475",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010404",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8204,
+      "review_evidence": "Target build and original guards passed. A clean-baseline comparison on hardware remains pending.",
+      "known_limitations": "Target build and original guards passed. A clean-baseline comparison on hardware remains pending. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.4-source1",
+      "family": "144",
+      "original_filename": "playloop-bt-1.4.4-source1.fwsc",
+      "embedded_release": "1.4.4",
+      "filename": "occean-playloop-bt-fm1-1.4.4-source1.fwsc",
+      "title": "PlayLoop BT 1.4.4-source1 — Independent clock-source isolation",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "7d306f180f16190e5439d2ff36907dd5d7139b02",
+      "patches": [
+        "playloop-clock-source.patch"
+      ],
+      "sha256": "001246ce0a5ab8082d4f5667cb56361e4473191274fbf790ae3f6538d9c4aecd",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010404",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8204,
+      "review_evidence": "Actual-code routing and simulator/USB/TRS checks passed with zero RAM growth. Physical validation of this exact binary remains pending.",
+      "known_limitations": "Actual-code routing and simulator/USB/TRS checks passed with zero RAM growth. Physical validation of this exact binary remains pending. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.4-session1",
+      "family": "144",
+      "original_filename": "playloop-bt-1.4.4-session1.fwsc",
+      "embedded_release": "1.4.4",
+      "filename": "occean-playloop-bt-fm1-1.4.4-session1.fwsc",
+      "title": "PlayLoop BT 1.4.4-session1 — Independent BLE clock-session reset",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "7d306f180f16190e5439d2ff36907dd5d7139b02",
+      "patches": [
+        "playloop-clock-session.patch"
+      ],
+      "sha256": "1953a4d47e23f136c0146c92bc98eb70d5471acb31c5f4c1836de2c6afd0e06e",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010404",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8204,
+      "review_evidence": "Actual estimator/HCI/parser/service harnesses and target checks passed with zero RAM growth. Physical validation of this exact binary remains pending.",
+      "known_limitations": "Actual estimator/HCI/parser/service harnesses and target checks passed with zero RAM growth. Physical validation of this exact binary remains pending. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.4-combined1",
+      "family": "144",
+      "original_filename": "playloop-bt-1.4.4-combined1.fwsc",
+      "embedded_release": "1.4.4",
+      "filename": "occean-playloop-bt-fm1-1.4.4-combined1.fwsc",
+      "title": "PlayLoop BT 1.4.4-combined1 — Source/session integration candidate",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "7d306f180f16190e5439d2ff36907dd5d7139b02",
+      "patches": [
+        "playloop-clock-source.patch",
+        "playloop-clock-session.patch"
+      ],
+      "sha256": "bafa7d96dfd3085d33973b65e9da032bad98bd8db2588cdaea0f7db1f836b18b",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010404",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8204,
+      "review_evidence": "Both actual-code suites and upstream regressions passed together, with zero RAM growth. Physical validation of this exact binary remains pending.",
+      "known_limitations": "Both actual-code suites and upstream regressions passed together, with zero RAM growth. Physical validation of this exact binary remains pending. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    },
+    {
+      "version": "1.4.4-recovery1",
+      "family": "144",
+      "original_filename": "playloop-bt-1.4.4-recovery1.fwsc",
+      "embedded_release": "1.4.4",
+      "filename": "occean-playloop-bt-fm1-1.4.4-recovery1.fwsc",
+      "title": "PlayLoop BT 1.4.4-recovery1 — Independent BT zero-period recovery",
+      "upstream_repository": "PerplexOn/playloop-fm",
+      "upstream_commit": "7d306f180f16190e5439d2ff36907dd5d7139b02",
+      "patches": [
+        "playloop-144-recovery.patch"
+      ],
+      "sha256": "e66cb3720ee1ef27e2a407b8e98d7c129a99034718c0ae26cad1197c05c00bc8",
+      "byte_length": 610286,
+      "package_identity": "FM-1_97010404",
+      "loader_sha256": "3dcbefa7d80ba143dce55ed44e899154b003e9ea8ff0ca4c4eabc07b9d2e0273",
+      "application_ram_free": 4108,
+      "pool_free": 8204,
+      "review_evidence": "On 7 December I tested automatic central connection to FOMAJAM BT 0.1.12-tsfix1, initial 90 BPM acquisition, live 90→120→140→90 changes within three seconds, and Stop/Play. Exact installed hash readback, long-term phase, reverse direction, repeated reconnect and a clean-baseline hardware comparison remain unverified.",
+      "known_limitations": "On 7 December I tested automatic central connection to FOMAJAM BT 0.1.12-tsfix1, initial 90 BPM acquisition, live 90→120→140→90 changes within three seconds, and Stop/Play. Exact installed hash readback, long-term phase, reverse direction, repeated reconnect and a clean-baseline hardware comparison remain unverified. These are experimental archive/review packages, not a general hardware qualification. No physical flashing is performed by this release workflow."
+    }
+  ],
+  "blocked": [
+    {
+      "original_filename": "fomajam-bt-0.1.12.fwsc",
+      "sha256": "8821af5045646b35e671ae328d8e94dfa6f4ffa885c8e392a03532de47e32852",
+      "byte_length": 610132,
+      "reason": "Upstream LICENSING.md says the embedded ROM drum recordings are downloaded from a source without a stated license. Redistribution permission for those recordings has not been established. Exact binaries are withheld under the OCCEAN release gate.",
+      "evidence_url": "https://github.com/konsumer/fomajam/blob/bf21d39510f9d38752560c17f2fba93639ccfcc0/LICENSING.md#the-rom-drum-machine-recordings"
+    },
+    {
+      "original_filename": "fomajam-bt-0.1.12-tsfix1.fwsc",
+      "sha256": "6c7936dd5abc493159b2ade866cc0dcdec0cb225b196f50bc69687b47110db4f",
+      "byte_length": 610132,
+      "reason": "Upstream LICENSING.md says the embedded ROM drum recordings are downloaded from a source without a stated license. Redistribution permission for those recordings has not been established. Exact binaries are withheld under the OCCEAN release gate.",
+      "evidence_url": "https://github.com/konsumer/fomajam/blob/bf21d39510f9d38752560c17f2fba93639ccfcc0/LICENSING.md#the-rom-drum-machine-recordings"
+    }
+  ]
+}

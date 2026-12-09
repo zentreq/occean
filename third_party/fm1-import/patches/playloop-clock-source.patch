@@ -1,0 +1,26 @@
+diff --git a/firmware/playloop/fm1_ble.c b/firmware/playloop/fm1_ble.c
+index 1a56c9f..88f297b 100644
+--- a/firmware/playloop/fm1_ble.c
++++ b/firmware/playloop/fm1_ble.c
+@@ -163,7 +163,7 @@ static void bt_service(void)
+         irq_restore(f);
+     }
+     while (ble_midi_take(&pkt))              /* from the other FM-1: its clock (Sync BT IN); the rest is dropped */
+-        if ((pkt & 15u) == 0xFu) seq_clock_in((uint8_t)(pkt >> 8), eng_now());
++        if (SET.sync == 5 && (pkt & 15u) == 0xFu) seq_clock_in((uint8_t)(pkt >> 8), eng_now());
+     while (up && budget--) {
+         int got;
+         uint32_t f = irq_save();
+diff --git a/firmware/playloop/fm1_main.c b/firmware/playloop/fm1_main.c
+index a5460f2..687b56b 100644
+--- a/firmware/playloop/fm1_main.c
++++ b/firmware/playloop/fm1_main.c
+@@ -836,7 +836,7 @@ static void host_service(uint32_t m)
+         RING_PUBLISH();
+         mi_r++;
+         if ((p & 15u) == 0xFu) {             /* clock / start / continue / stop: Sync MIDI IN (its time, in samples) */
+-            seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
++            if (SET.sync == 3) seq_clock_in((uint8_t)(p >> 8), eng_now() - (uint32_t)((float)(fm1_ms - at) * (FS_HZ / 1000.0f)));
+             continue;
+         }
+         if (host_on && src == 1u) grid_event((uint8_t)(p >> 8), (uint8_t)(p >> 16), (uint8_t)(p >> 24));

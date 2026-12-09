@@ -1,0 +1,90 @@
+--- a/app/pl_seq.c
++++ b/app/pl_seq.c
+@@ -159,14 +159,6 @@
+ 
+ /* Start a fresh acquisition after a BLE link change. USB MIDI IN
+  * continues to use its original estimator and is not reset here. */
+-/* Read-only diagnostic: no estimator or transport mutation. */
+-int seq_ble_clock_debug(uint32_t *learned, uint32_t *period_us)
+-{
+-    *learned = X.k;
+-    *period_us = X.t > 0.0f ? pl_f2u(X.t * 1000000.0f / eng_sr()) : 0u;
+-    return X.live != 0;
+-}
+-
+ void seq_ble_clock_reset(void)
+ {
+     if (SET.sync!=5) return;
+--- a/app/pl_app.h
++++ b/app/pl_app.h
+@@ -195,7 +195,6 @@
+ /* an outside MIDI clock (Sync FOLLOW, BT FOLLOW; the platform's main loop hands in F8 FA FB FC with their time) */
+ void seq_clock_in(uint8_t st, uint32_t at);
+ void seq_ble_clock_reset(void);
+-int seq_ble_clock_debug(uint32_t *learned, uint32_t *period_us);
+ int seq_following(void);
+ float seq_ext_bpm(void);                 /* the followed tempo, 0 while no clock comes */
+ void seq_trigger(int ch, const step_t *st, uint32_t when, float vm);
+--- a/firmware/playloop/fm1_ble.c
++++ b/firmware/playloop/fm1_ble.c
+@@ -127,16 +127,12 @@
+ typedef struct {
+     uint32_t at, last_local;
+     uint16_t last_ts, fraction;
+-    uint8_t valid, reason;
+-    uint16_t delta; /* diagnostics occupy the original struct's padding */
++    uint8_t valid;
+ } wg_clock_t;
+ _Static_assert(sizeof(wg_clock_t)<=16, "clock state must fit pool headroom");
+ static uint32_t wg_clock_at(wg_clock_t *c,uint32_t ts,uint32_t now,uint32_t ms,uint32_t sr)
+ {
+     uint32_t dt=(ts-c->last_ts)&8191u;
+-    c->delta=(uint16_t)dt;
+-    c->reason=(uint8_t)((ts>8191u ? 1u : 0u) | (!c->valid ? 2u : 0u) |
+-                        (ms-c->last_local>1000u ? 4u : 0u) | (dt>1000u ? 8u : 0u));
+     /* Re-anchor after long silence, missing timestamps, or sender jumps.
+      * Timestamp zero is valid, including wrap at 8192 ms. */
+     if (ts>8191u || !c->valid || ms-c->last_local>1000u || dt>1000u) {
+@@ -149,7 +145,6 @@
+          * per-packet jitter; doing so would reintroduce arrival timing. */
+         int32_t err=(int32_t)(now-c->at);
+         if (err>(int32_t)(sr/2u) || err<-(int32_t)(sr/2u)) {
+-            c->reason|=16u;
+             c->at=now;c->fraction=0;
+         }
+     }
+@@ -404,25 +399,6 @@
+     if (sl.st != BLE_UI_LS_IDLE) return 3;
+     return ble_started() ? 2 : 1;
+ }
+-/* Three read-only views, two seconds each; no additional static buffer. */
+-static void bt_clock_diag_text(char *out, int cap)
+-{
+-    switch ((fm1_ms / 2000u) % 3u) {
+-    case 0:
+-        g_fmt(out,cap,"F8%d T%d",(int)(wg_f8%100000u),(int)(wg_f8_ts%100000u));
+-        break;
+-    case 1:
+-        g_fmt(out,cap,"TS%d D%d R%d",(int)wg_clock.last_ts,(int)wg_clock.delta,(int)wg_clock.reason);
+-        break;
+-    default: {
+-        uint32_t k, us;
+-        int live=seq_ble_clock_debug(&k,&us);
+-        g_fmt(out,cap,"L%d K%d U%d",live,(int)k,(int)us);
+-        break;
+-    }
+-    }
+-}
+-
+ const char *plat_bt_peer(void)
+ {
+     static ble_ui_slot_t sl;
+@@ -430,7 +406,7 @@
+         static char clock_msg[24];
+         if (!bt_ok || !bt_want || ble_ui_role_now()!=1 || ble_get_status()!=BLE_STATUS_CONNECTED) return "";
+         if (SET.sync!=5) return "BLE host";
+-        bt_clock_diag_text(clock_msg,sizeof clock_msg);
++        g_fmt(clock_msg,sizeof clock_msg,"F8%d T%d",(int)(wg_f8%100000u),(int)(wg_f8_ts%100000u));
+         return clock_msg;
+     }
+     if (!bt_ok || !ble_ui_slot(0, &sl) || sl.st != BLE_UI_LS_UP) return "";

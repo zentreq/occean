@@ -1,0 +1,9 @@
+PlayLoop FM / FM-1 experimental archive
+
+PlayLoop and the FM-1 platform: Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments; PlayLoop changes by PerplexOn and contributors. GPL-3.0-only source and reviewed patches retain their file-level notices.
+
+BLE code comes through ORBIT/Hortator, Copyright (C) 2026 DEADACTIVE and credited upstream authors, under its retained GPL notices. felucca-bsp retains its MPL-2.0 notices, including Kerem Kilic and Adrien Tibi. The AC79 SDK libraries and packaging components are Apache-2.0; exact public SDK pins and hashes are in the build recipe and upstream tools. No proprietary vendor backup or device-specific dump is included.
+
+These packages contain the original firmware identity and code; OCCEAN distribution filenames do not relicense third-party work or imply endorsement by M-VAVE, JieLi, Hügelton Instruments or PerplexOn. All releases are experimental pre-releases.
+
+Corresponding source: this OCCEAN release commit contains the exact overlays, recipe and pinned public source references. Check out the referenced public base, apply the listed overlays in order, and run the documented pinned build. GitHub's automatic source archive contains these reviewed files. The full public bases and dependencies remain available at the exact commits in catalog.json; no private development history is required.
