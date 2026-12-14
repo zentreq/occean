@@ -14,6 +14,8 @@ OCCEAN explores the creative potential of affordable electronic music hardware t
 
 Early development. Reviewed experimental PlayLoop BT packages for the original M-VAVE FM-1 are available as individual native-format assets on [GitHub Releases](https://github.com/zentreq/occean/releases), with checksums, compatibility metadata and license notices. These are an archive of third-party firmware and selected contributions; the proposed OCCEAN personalities below remain unreleased. Hardware results and limitations are stated per asset, including unverified PCB revisions. See the [FM-1 collection](releases/fm1-import/README.md) and [firmware release policy](docs/firmware-releases.md).
 
+A [Pocket AMP firmware 011 backup-validation record](docs/pocket-amp-011-validation.md) documents one unit's verified readout and observed flash geometry. It does not establish firmware-installation or recovery support.
+
 ## Direction
 
 | Project | Focus |
