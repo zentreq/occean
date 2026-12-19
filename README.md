@@ -32,6 +32,8 @@ These are proposed projects, not released features. The initial focus is a porta
 
 ## Principles
 
+**Keep the essence. Remove the rest.** Inspired by Picasso's progressive simplification of the bull, OCCEAN treats simplicity as a process of refinement: every revision should make what matters more apparent. Preserve musical expression, sound quality, reliability and accessibility; question every unnecessary control, mode, dependency and process. Fewer features or buttons are not the goal — a clearer, more capable instrument is. Never remove the safeguards that make experimentation trustworthy.
+
 - Prioritize sound quality, stability and musical usability.
 - Extend the useful life of existing hardware.
 - Separate reusable audio algorithms from device-specific code.
