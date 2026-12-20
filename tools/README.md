@@ -1,7 +1,13 @@
-# tools
+# Tools
 
-Reviewed build, packaging and recovery tools; no flashing implementation yet.
+Run these offline checks from the repository root with Python 3 and Git.
 
-Run `python3 tools/check_public_tree.py` from the repository root to check required policy files and flag tracked files that should not be published without review. The script is intentionally conservative and does not detect all secrets, rights issues, historical content or disguised binary files. It is not a substitute for manual publication review.
+```sh
+python3 tools/check_public_tree.py
+python3 tools/test_public_tree.py
+python3 tools/packaging/test_release_assets.py
+```
 
-No hardware or firmware tooling has been implemented or qualified yet.
+The tree check flags broken relative links, unpinned actions, empty placeholders, common credentials and restricted paths. Review rights, binary content and history separately.
+
+[Packaging](packaging/) reproduces and checks [reviewed FM-1 assets](../releases/fm1-import/README.md). Publication requires the [release checklist](../docs/release-policy.md). Hardware qualification and recovery remain separate.
