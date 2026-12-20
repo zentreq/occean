@@ -1,5 +1,7 @@
 ## Summary
 
+Which task became simpler, and what must still work? See the [ZenTreq standard](https://github.com/zentreq/occean/blob/main/docs/standard.md).
+
 ## Tests and limitations
 
 ## Publication checklist

@@ -1,11 +1,5 @@
 name: Publish reviewed PlayLoop FM-1 USB1 prerelease
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/publish-playloop-usb1.yml
-      - tools/packaging/playloop_usb1_release.py
-      - releases/playloop-fm1/1.2.1-usb1/**
   workflow_dispatch:
 permissions:
   contents: write

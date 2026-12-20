@@ -1,6 +1,7 @@
 name: Reviewed FM-1 archive releases
 on:
-  push:
+  pull_request:
+    branches: [main]
     paths:
       - 'releases/fm1-import/catalog.json'
       - 'third_party/fm1-import/**'
@@ -10,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: reviewed-fm1-releases
+  group: reviewed-fm1-releases-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -39,14 +40,14 @@ jobs:
           ref: ${{ matrix.revision }}
           path: work/source
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/fm1-inputs
           key: fm1-import-inputs-${{ hashFiles('third_party/fm1-import/tools/fetch-build-inputs.py') }}
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/ac79-bt-sdk
           key: fm1-import-bt-${{ hashFiles('work/source/tools/ci_fetch_bt_sdk.sh') }}
@@ -60,20 +61,21 @@ jobs:
           AC79_SDK: ${{ runner.temp }}/fm1-inputs/ac79-sdk
           AC79_BT_SDK: ${{ runner.temp }}/ac79-bt-sdk
         run: python3 tools/packaging/build_fm1_import.py '${{ matrix.family }}'
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: failure()
         with:
           name: fm1-build-failure-${{ matrix.family }}
           path: build-evidence/
           if-no-files-found: warn
           retention-days: 7
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: reviewed-native-${{ matrix.family }}
           path: dist/
           if-no-files-found: error
           retention-days: 7
   publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -83,10 +85,10 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: reviewed-native-*
           path: dist

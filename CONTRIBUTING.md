@@ -2,7 +2,7 @@
 
 Thank you for helping explore new possibilities in music hardware.
 
-Before submitting a contribution, read [LICENSE.md](LICENSE.md) and our [code of conduct](CODE_OF_CONDUCT.md).
+Before submitting a contribution, read the [ZenTreq standard](docs/standard.md), [LICENSE.md](LICENSE.md) and our [code of conduct](CODE_OF_CONDUCT.md).
 
 - Start with an issue for significant design changes. Make focused changes in a branch and submit a pull request.
 - Submit only material you have the right to publish. Mark source files with SPDX identifiers; preserve all upstream notices, record exact dependency revisions and document modifications.
