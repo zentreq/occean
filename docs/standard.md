@@ -27,6 +27,10 @@ Follow the project's formatter and language conventions. Use explicit units, sma
 
 Index evidence by `vendors/<vendor>/<product>/` and cross-vendor methods under `shared/`. Link to stable original evidence. Distinguish references, hypotheses, reproducible experiments, confirmed observations and physical tests. Record source, revision, licence, modifications, checksums, hardware revision, method and uncertainty. Keep dumps, private captures, identifiers and restricted assets out of public history.
 
+## Check a project
+
+From an OCCEAN checkout run `python3 tools/check_public_tree.py --project ../project` against another local Git checkout. It checks the README, standard link, relative Markdown paths, direct action pins and common credential indicators in documents and workflows. It runs offline and skips project binaries. Review licences, product design and hardware evidence separately. The default command applies the full OCCEAN publication policy.
+
 ## Verification and release
 
 - Use small reversible PRs. State what changed, the task compared, exact checks and remaining gaps. Never infer hardware support from a host test, a build or a related board.

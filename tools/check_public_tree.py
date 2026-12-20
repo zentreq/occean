@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 OCCEAN contributors
 """Conservative repository hygiene check; not a secrets or license audit."""
+import argparse
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
 import re
@@ -22,7 +23,7 @@ BLOCKED_SUFFIX = {".fwsc", ".ufw", ".syx", ".dmg", ".zip", ".bin", ".elf", ".hex
 MAX_BYTES = 2 * 1024 * 1024
 
 
-def review_text(name, text, paths):
+def review_text(name, text, paths, *, public=True):
     """Check inline local Markdown links and direct action references offline."""
     if name.endswith(".md"):
         prose = re.sub(r"^\x60\x60\x60.*?^\x60\x60\x60.*?$", "", text, flags=re.M | re.S)
@@ -35,8 +36,13 @@ def review_text(name, text, paths):
             dest = normpath(target.lstrip("/") if target.startswith("/") else str(base / target))
             if dest != "." and dest not in paths and not any(p.startswith(dest + "/") for p in paths):
                 yield f"Broken relative link in {name}: {dest}"
-        if name == "AGENTS.md" and "(docs/standard.md)" not in prose:
-            yield "AGENTS.md must link to the ZenTreq standard"
+        if name == "AGENTS.md":
+            links = ("docs/standard.md",) if public else (
+                "https://github.com/zentreq/occean#principles",
+                "https://github.com/zentreq/occean/blob/main/docs/standard.md",
+            )
+            if not any(f"]({link})" in prose for link in links):
+                yield "AGENTS.md must link to the ZenTreq standard"
     if name.startswith(".github/workflows/"):
         for ref in re.findall(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)", text, re.M):
             ref = ref.strip("\"'")
@@ -46,12 +52,20 @@ def review_text(name, text, paths):
         yield f"Review possible credential in {name}"
 
 
-def main():
-    raw = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+def review(root, *, public):
+    """Apply the common rules everywhere and the publication policy in OCCEAN."""
+    root = root.resolve()
+    raw = subprocess.check_output(["git", "ls-files", "-z"], cwd=root)
     paths = {p.decode("utf-8") for p in raw.split(b"\0") if p}
-    errors = [f"Missing required file: {p}" for p in sorted(REQUIRED - paths)]
+    required = REQUIRED if public else {"README.md", "AGENTS.md"}
+    errors = [f"Missing required file: {p}" for p in sorted(required - paths)]
     for name in sorted(paths):
         path = PurePosixPath(name)
+        if not public:
+            if path.name == ".env" or path.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}:
+                errors.append(f"Review possible credential path: {name}")
+            if not name.endswith(".md") and not name.startswith(".github/workflows/"):
+                continue
         if path.name == ".gitkeep":
             errors.append(f"Create the directory with its first implementation: {name}")
             continue
@@ -60,8 +74,8 @@ def main():
                 or (path.name.startswith(".env") and path.name != ".env.example")):
             errors.append(f"Review prohibited tracked path: {name}")
             continue
-        file = ROOT / name
-        if file.is_symlink() or not file.is_file():
+        file = root / name
+        if file.resolve() != file or not file.is_file():
             errors.append(f"Review non-regular file: {name}")
             continue
         if file.stat().st_size > MAX_BYTES:
@@ -69,12 +83,22 @@ def main():
             continue
         data = file.read_bytes()
         if b"\0" not in data:
-            errors.extend(review_text(name, data.decode("utf-8", errors="replace"), paths))
+            errors.extend(review_text(name, data.decode("utf-8", errors="replace"), paths, public=public))
+    return errors
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", type=Path, help="check a separate ZenTreq checkout offline")
+    args = parser.parse_args()
+    root = args.project or ROOT
+    errors = review(root, public=root.resolve() == ROOT)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print(f"Repository hygiene: {len(paths)} tracked files checked.")
+    print("Repository checks passed.")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
