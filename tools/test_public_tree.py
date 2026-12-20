@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import subprocess
 import unittest
 
-from check_public_tree import review_text
+from check_public_tree import review, review_text
 
 
 class PublicTreeTests(unittest.TestCase):
@@ -17,6 +20,20 @@ class PublicTreeTests(unittest.TestCase):
         self.assertTrue(list(review_text(name, "- uses: actions/checkout@v4", set())))
         self.assertFalse(list(review_text(name, "- uses: owner/action@" + "a" * 40, set())))
         self.assertTrue(list(review_text("AGENTS.md", "# Local", set())))
+
+    def test_project_keeps_local_structure(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "README.md").write_text("[Local](evidence/measurement.bin)")
+            (root / "AGENTS.md").write_text("[Standard](https://github.com/zentreq/occean#principles)")
+            (root / "evidence").mkdir()
+            (root / "evidence/measurement.bin").write_bytes(b"fixture")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            self.assertEqual(review(root, public=False), [])
+            self.assertTrue(review(root, public=True))
+            (root / "AGENTS.md").write_text("[Wrong](docs/standard.md)")
+            self.assertIn("AGENTS.md must link to the ZenTreq standard", review(root, public=False))
 
     def test_never_echo_credentials(self):
         dummy = "ghp_" + "Z" * 36
