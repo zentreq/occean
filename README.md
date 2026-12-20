@@ -21,7 +21,7 @@ A [Pocket AMP firmware 011 backup-validation record](docs/pocket-amp-011-validat
 | Project | Focus |
 | --- | --- |
 | ETHER | Stereo reverb and spatial processing |
-| HEAT | Dynamics, saturation and coloration |
+| HEAT | Dynamics, saturation and colour |
 | GRAIN | Granular processing and sampling |
 | TIME | Delay, tape-inspired effects and modulation |
 | MOTION | Sequencing and performance control |
@@ -32,9 +32,11 @@ These are proposed projects, not released features. The initial focus is a porta
 
 ## Principles
 
+The [ZenTreq standard](docs/standard.md) explains how to apply the Last Bull to design, code, research and releases.
+
 **Keep the essence. Remove the rest.** Inspired by Picasso's progressive simplification of the bull, OCCEAN treats simplicity as a process of refinement: every revision should make what matters more apparent. Preserve musical expression, sound quality, reliability and accessibility; question every unnecessary control, mode, dependency and process. Fewer features or buttons are not the goal — a clearer, more capable instrument is. Never remove the safeguards that make experimentation trustworthy.
 
-- Prioritize sound quality, stability and musical usability.
+- Prioritise sound quality, stability and musical usability.
 - Extend the useful life of existing hardware.
 - Separate reusable audio algorithms from device-specific code.
 - Publish reproducible tests, documented limitations and safe installation instructions.

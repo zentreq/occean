@@ -8,6 +8,10 @@ Use `occean-<personality>-<device>[-<board-revision>]-<version>.<native-extensio
 
 Each release includes SHA256SUMS.txt and compatibility.json with per-asset filename, SHA-256, byte length, device/model, board revisions, package format, tested updater, source commit, build/toolchain provenance, validation status and installation/recovery notes. Document unsupported variants and known limitations. Include applicable license notices.
 
+## Archive workflows
+
+For the reviewed FM-1 collection, pull requests build and check packages without publishing. For the USB1 prerelease, use the separate PlayLoop workflow. After review, a maintainer can run either publication workflow manually on `main`. Review the exact revision and existing release assets before dispatch.
+
 ## Release gate
 
 - Build the device-specific native update package from reviewed source and legally distributable dependencies.
