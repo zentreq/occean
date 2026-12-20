@@ -52,6 +52,9 @@ def main():
     errors = [f"Missing required file: {p}" for p in sorted(REQUIRED - paths)]
     for name in sorted(paths):
         path = PurePosixPath(name)
+        if path.name == ".gitkeep":
+            errors.append(f"Create the directory with its first implementation: {name}")
+            continue
         if (any(part.lower() in BLOCKED_DIRS or part.lower().endswith(".dsym") for part in path.parts) or name.startswith("captures/private/")
                 or path.suffix.lower() in BLOCKED_SUFFIX
                 or (path.name.startswith(".env") and path.name != ".env.example")):
